@@ -103,6 +103,52 @@ public class GetTokenToolsTests
     }
 
     /// <summary>
+    /// Verifies that token-like fields in an error body are redacted (EC-7), together with the password.
+    /// </summary>
+    [Theory]
+    [InlineData("{\"password\":\"Geheim-123!\",\"token\":\"abc123secret\"}")]
+    [InlineData("{\"key\": \"abc123secret\", \"detail\": \"bad\"}")]
+    [InlineData("{\"access\":\"abc123secret\",\"refresh\":\"abc123secret\"}")]
+    [InlineData("{\"api_key\":\"abc123secret\"}")]
+    [InlineData("{\"Token\" : \"abc123secret\"}")]
+    [InlineData("token=abc123secret&x=1")]
+    [InlineData("Authorization: Bearer abc123secret")]
+    [InlineData("Authorization: Token abc123secret")]
+    public async Task GetToken_OnException_RedactsTokenFieldsFromErrorBody(string body)
+    {
+        var mock = new Mock<IEasyVereinApiClient>();
+        mock.Setup(c => c.GetTokenAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException($"HTTP 400 (Bad Request): {body}",
+                new InvalidOperationException($"inner {body}")));
+
+        var tools = new GetTokenTools(mock.Object);
+
+        var result = await tools.GetToken("abnahme", "Geheim-123!", null, CancellationToken.None);
+
+        Assert.StartsWith("ERROR: Could not log in to easyVerein. API error: HttpRequestException: HTTP 400 (Bad Request): ", result);
+        Assert.DoesNotContain("abc123secret", result);
+        Assert.DoesNotContain("Geheim-123!", result);
+    }
+
+    /// <summary>
+    /// Verifies that non-secret fields of an error body stay readable after redaction.
+    /// </summary>
+    [Fact]
+    public async Task GetToken_OnException_KeepsNonSecretFields()
+    {
+        var mock = new Mock<IEasyVereinApiClient>();
+        mock.Setup(c => c.GetTokenAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("HTTP 400 (Bad Request): {\"detail\":\"Invalid credentials\",\"token\":\"abc123secret\"}"));
+
+        var tools = new GetTokenTools(mock.Object);
+
+        var result = await tools.GetToken("abnahme", "pw-xyz", null, CancellationToken.None);
+
+        Assert.Contains("\"detail\":\"Invalid credentials\"", result);
+        Assert.Contains("\"token\":\"***\"", result);
+    }
+
+    /// <summary>
     /// Verifies that an empty API answer (neither token nor challenge) is reported as an error.
     /// </summary>
     [Fact]
