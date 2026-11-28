@@ -36,3 +36,10 @@ Nein. Reine Änderung im lokalen MCP-Server, keine neuen Dienste.
 ## Decision Log
 - **Wertelisten als statische Domain-Klassen mit Normalisierung** | **Alternative:** C#-Enums mit JSON-Konverter auf der Entity | **Abwägung:** Enums würden das Lesen fremder/neuer API-Werte brechen (die Entity muss jeden Rückgabewert annehmen); statische Listen betreffen nur die Eingabe der Tools. (2026-11-28)
 - **create_receipt bleibt unverändert** | **Alternative:** auch dort normalisieren | **Abwägung:** Außerhalb des Umfangs laut Spec; das Tool setzt die Codes bereits korrekt selbst. (2026-11-28)
+
+## Umsetzung
+- Neue Domain-Klasse `InvoiceCodes` mit den beiden Wertelisten und der Abbildung auf den API-Code (Groß-/Kleinschreibung und Leerzeichen am Rand egal).
+- `create_invoice` und `update_invoice` bilden `kind`/`paymentInformation` vor dem API-Aufruf ab. Ungültige Werte führen zu einer gemeinsamen `ERROR:`-Meldung (eine Zeile pro Parameter), es gibt keinen API-Aufruf.
+- Tool- und Parameter-Beschreibungen nennen nur noch die API-Schreibweise. `create_invoice` hat dafür neue Parameter-Beschreibungen für `kind` und `paymentInformation` bekommen.
+- Leere Werte: `create_invoice` gibt `null`, leer, nur Leerzeichen und `"null"` unverändert weiter (wie bisher). `update_invoice` lässt sie im PATCH weg; neu ist, dass das auch für Werte gilt, die nur aus Leerzeichen bestehen (vorher wurden sie gesendet), wie in der Prüfung angenommen.
+- Abweichung vom Plan: keine.
