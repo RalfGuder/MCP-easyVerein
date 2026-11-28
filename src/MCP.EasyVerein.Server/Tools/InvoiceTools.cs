@@ -348,13 +348,18 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
     /// </summary>
     /// <param name="id">The unique identifier of the invoice to delete.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>A confirmation message.</returns>
-    [McpServerTool(Name = "delete_invoice"), Description("Delete a invoice. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteInvoice(long id, CancellationToken ct)
-    {
-        await client.DeleteInvoiceAsync(id, ct);
-        return $"Invoice with ID {id} has been deleted.";
-    }
+    /// <returns>
+    /// A confirmation message; if the API reports an error, the invoice is re-read and the
+    /// response reflects whether it is gone (success with note) or not (<c>ERROR:</c>) (US-0073).
+    /// </returns>
+    /// <exception cref="OperationCanceledException">The caller cancelled the call.</exception>
+    [McpServerTool(Name = "delete_invoice"), Description("Delete an invoice. Only authorized users are able to perform this action!")]
+    public Task<string> DeleteInvoice(long id, CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Invoice with ID {id}"),
+            () => client.DeleteInvoiceAsync(id, ct),
+            async () => await client.GetInvoiceAsync(id, ct) is not null,
+            ct);
 
     /// <summary>The format of the receipt date sent to the API and accepted from the caller.</summary>
     private const string ReceiptDateFormat = "yyyy-MM-dd";
@@ -397,8 +402,11 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
         }
     }
 
-    /// <summary>The prefix of every error response of the invoice tools.</summary>
-    private const string ErrorPrefix = "ERROR: ";
+    /// <summary>
+    /// The prefix of every error response of the invoice tools; shared with <see cref="VerifiedDelete"/>,
+    /// which builds the error responses of <c>delete_invoice</c>.
+    /// </summary>
+    private const string ErrorPrefix = VerifiedDelete.ErrorPrefix;
 
     /// <summary>The allowed <c>kind</c> values for tool descriptions; must match <see cref="InvoiceCodes.Kinds"/>.</summary>
     private const string KindValues = "balance, donation, membership, revenue, expense, cancel, credit, selfIssuedReceipt";
