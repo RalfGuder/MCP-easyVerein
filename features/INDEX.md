@@ -17,6 +17,6 @@ Nächste freie ID: US-0077
 | US-0073 | delete_invoice/delete_contact_details – Rückmeldung entspricht dem Zustand | Approved | features/US-0073-delete-fehlerbehandlung/ |
 | US-0074 | create_invoice/update_invoice – Rechnungs- und Leistungsdatum setzen | Planned | features/US-0074-invoice-datum/ |
 | US-0075 | Beleg-PDF per API hochladen | Roadmap | – |
-| US-0076 | Alle Tools – VerifiedDelete für delete_* und einheitliches Fehlerformat | Planned | features/US-0076-verified-delete-einheitliche-fehler/ |
+| US-0076 | Alle Tools – VerifiedDelete für delete_* und einheitliches Fehlerformat | Architected | features/US-0076-verified-delete-einheitliche-fehler/ |
 
 **Status:** Roadmap (Idee, noch keine Spec) → Planned (Spec fertig) → Architected → In Progress → In Review → Approved (QA bestanden)
