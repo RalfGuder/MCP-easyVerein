@@ -24,7 +24,7 @@ Gespeichert in: Code (Domain-Schicht), nirgends sonst.
 - **Wertelisten in der Domain-Schicht:** Die gültigen Codes sind Fachwissen über die easyVerein-API und gehören zu den übrigen Feld-Definitionen der Belege. So bleiben Beschreibung, Prüfung und Fehlermeldung aus einer Quelle und können nicht auseinanderlaufen.
 - **Abbildung ohne Rücksicht auf Groß-/Kleinschreibung:** Jede Schreibweise eines gültigen Werts wird auf die exakte API-Schreibweise gebracht (z. B. `SELFISSUEDRECEIPT` → `selfIssuedReceipt`). Leerzeichen am Rand werden entfernt.
 - **Prüfung vor dem Aufruf:** Ist ein Wert unbekannt, ruft das Tool die API nicht auf und antwortet mit `ERROR:`, nennt Parameter, Wert und alle zulässigen Werte. Sind beide Werte ungültig, kommt eine Meldung mit beiden Parametern.
-- **Leere Werte wie bisher:** Fehlt ein Wert, ist er leer, besteht nur aus Leerzeichen oder ist das Wort „null", wird nichts geprüft: `create_invoice` gibt ihn unverändert weiter wie bisher, `update_invoice` lässt das Feld im PATCH weg (wie bisher).
+- **Leere Werte wie bisher:** Fehlt ein Wert, ist er leer, besteht nur aus Leerzeichen oder ist das Wort „null", wird nichts geprüft und der Wert gilt als fehlend: `create_invoice` lässt das Feld im POST weg (so wie bisher bei `null`), `update_invoice` lässt es im PATCH weg (wie bisher). Beide Tools verhalten sich damit gleich (Review PR #176, 2026-11-28).
 - **Tests über den echten HTTP-Client:** Neben Tests mit gemocktem Client prüfen Tests den tatsächlich gesendeten Request-Body über einen gemockten HTTP-Handler (Vorgabe der Spec).
 
 ## D) Abhängigkeiten
@@ -41,5 +41,6 @@ Nein. Reine Änderung im lokalen MCP-Server, keine neuen Dienste.
 - Neue Domain-Klasse `InvoiceCodes` mit den beiden Wertelisten und der Abbildung auf den API-Code (Groß-/Kleinschreibung und Leerzeichen am Rand egal).
 - `create_invoice` und `update_invoice` bilden `kind`/`paymentInformation` vor dem API-Aufruf ab. Ungültige Werte führen zu einer gemeinsamen `ERROR:`-Meldung (eine Zeile pro Parameter), es gibt keinen API-Aufruf.
 - Tool- und Parameter-Beschreibungen nennen nur noch die API-Schreibweise. `create_invoice` hat dafür neue Parameter-Beschreibungen für `kind` und `paymentInformation` bekommen.
-- Leere Werte: `create_invoice` gibt `null`, leer, nur Leerzeichen und `"null"` unverändert weiter (wie bisher). `update_invoice` lässt sie im PATCH weg; neu ist, dass das auch für Werte gilt, die nur aus Leerzeichen bestehen (vorher wurden sie gesendet), wie in der Prüfung angenommen.
+- Leere Werte (`null`, leer, nur Leerzeichen, `"null"`) gelten bei beiden Tools als fehlend und werden auf `null` gesetzt: Das Feld fehlt im POST bzw. PATCH. Nach dem Review (PR #176) gilt das auch für `create_invoice`, das vorher `""` an die API weitergab und dann eine Fehlermeldung der API zurückbekam.
+- Die Wertelisten liegen in `InvoiceCodes` als nicht beschreibbare Listen; die Abbildung läuft über ein `FrozenDictionary` (Groß-/Kleinschreibung egal). Die Tool-Beschreibungen nutzen zwei Konstanten in `InvoiceTools`, die Tests prüfen sie gegen `InvoiceCodes`.
 - Abweichung vom Plan: keine.

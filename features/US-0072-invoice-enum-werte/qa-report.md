@@ -14,7 +14,7 @@
 - ✅ AK-3: `SELFISSUEDRECEIPT` und `selfissuedreceipt` → `selfIssuedReceipt` im POST-Body.
 - ✅ AK-4: `update_invoice` mit `Revenue`/`CASH` → PATCH-Body `"kind":"revenue"`, `"paymentInformation":"cash"`.
 - ✅ AK-5: `kind: "Ausgabe"` bzw. `paymentInformation: "Bar"` → Antwort beginnt mit `ERROR:`, nennt Parameter, Wert und alle zulässigen Werte. Der Handler bekommt keinen Request. Live am stdio-Server geprüft: kein Netzwerkzugriff.
-- ✅ AK-6: `update_invoice` lässt `null`, `""`, `"   "` und `"null"` im PATCH weg. `create_invoice` gibt `null`/leer/Leerzeichen unverändert weiter wie bisher.
+- ✅ AK-6: `update_invoice` lässt `null`, `""`, `"   "` und `"null"` im PATCH weg. `create_invoice` lässt sie nach dem Review (PR #176) ebenfalls im POST weg, wie bisher bei `null`.
 
 ## Edge Cases
 - ✅ EC-1: `" expense "` → `expense`.
