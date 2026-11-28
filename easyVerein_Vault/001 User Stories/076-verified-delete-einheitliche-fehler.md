@@ -1,7 +1,7 @@
 # User Story 076: Alle Tools – VerifiedDelete für delete_* und einheitliches Fehlerformat
 
 > **GitHub Issue:** [#182 – US-0076 Alle Tools: VerifiedDelete für delete_* und einheitliches Fehlerformat](https://github.com/RalfGuder/MCP-easyVerein/issues/182)
-> **Spec:** noch offen (`/write-spec`, danach `features/US-0076-…/spec.md` als Vertrag für die Software Factory)
+> **Spec:** `features/US-0076-verified-delete-einheitliche-fehler/spec.md` (Vertrag für die Software Factory, AK-1 bis AK-16)
 > **Folgt aus:** [[073-delete-fehlerbehandlung|US-0073]] (#175, PR #177)
 
 ## User Story
@@ -29,7 +29,7 @@
 
 ## Aufgaben
 
-- [ ] Spec per `/write-spec` schreiben (`features/US-0076-…/spec.md`)
+- [x] Spec per `/write-spec` schreiben (`features/US-0076-verified-delete-einheitliche-fehler/spec.md`)
 - [ ] An die Software Factory übergeben
 - [ ] Nach dem Merge live prüfen: Papierkorb-Erkennung beim Nachlesen (mindestens `invoice`, `inventory_object`) und 404-Meldung
 
