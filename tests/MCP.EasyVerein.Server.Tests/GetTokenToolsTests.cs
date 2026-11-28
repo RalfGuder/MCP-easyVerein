@@ -97,7 +97,8 @@ public class GetTokenToolsTests
 
         var result = await tools.GetToken("kv_user", "Geheim!42", null, CancellationToken.None);
 
-        Assert.StartsWith("ERROR: HttpRequestException", result);
+        Assert.StartsWith("ERROR: Could not log in to easyVerein. API error: HttpRequestException: HTTP 400: invalid password", result);
+        Assert.Contains(" Cause: inner ***", result);
         Assert.DoesNotContain("Geheim!42", result);
     }
 

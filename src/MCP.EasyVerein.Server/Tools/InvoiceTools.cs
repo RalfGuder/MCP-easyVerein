@@ -221,7 +221,7 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
         {
             reread = await client.GetInvoiceAsync(id, ct);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
             return $"\nWARNING: Bookings linked, but the settlement could not be checked (re-reading the invoice failed: {SingleLine(ex.Message)}). " +
                    "Check amounts and assignment in the easyVerein web interface.";

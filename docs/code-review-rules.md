@@ -497,33 +497,37 @@ Teilweise. *Werkzeughinweis (Allgemeine C#-Empfehlung – nicht aus dem Reposito
 ## CR-016: Tool-Methoden lassen keine Exception an die MCP-Grenze
 
 ### Regel
-- Jede Tool-Methode umschließt den API-Aufruf mit `try { … } catch (Exception ex)`.
-- Im `catch` gibt sie den einheitlichen String zurück:
+- Jede Tool-Methode umschließt den API-Aufruf mit `try { … } catch (Exception ex) when (ToolError.IsReported(ex, ct))`; der Abbruch durch den Aufrufer wird so weitergereicht (US-0076 AK-15).
+- Im `catch` baut sie die Antwort über den gemeinsamen Helfer (US-0076):
 
   ```
-  $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}"
+  ToolError.Format(ToolError.List("bookings"), ex)          // Could not list bookings.
+  ToolError.Format(ToolError.Load("Booking", id), ex)       // Could not load Booking with ID n.
+  ToolError.Format(ToolError.Create("booking"), ex)         // Could not create booking.
+  ToolError.Format(ToolError.Update("Booking", id), ex)     // Could not update Booking with ID n.
   ```
 
-- Tools werfen nicht.
+  Ergebnis: `ERROR: <Vorgang> API error: HTTP <code>: <Typ>: <Meldung>[ Cause: <innere Meldung>]`. Sonderfunktionen nennen ihren Vorgang im selben Satzbau (`Could not create receipt for booking n.`).
+- `delete_*`-Tools rufen `VerifiedDelete.RunAsync` mit `DeleteTarget` und `VerifiedDelete.StateOf(...)` auf (bei Ressourcen mit Papierkorb mit `x => x.DeletedBy`).
+- Tools werfen nicht; Eingabefehler bleiben eigene `ERROR: …`-Texte.
 
 ### Begründung
-113/118 Tool-Methoden fangen alle Exceptions, 109 mit wörtlich identischem Template (erneut geprüft). Die 5 Ausnahmen sind Legacy (ContactDetails, Invoice). Beobachtung B-18, Konfidenz hoch.
+US-0076: Ein Format für alle Tools, das Vorgang, Statuscode und Meldung nennt. Der Test `AllToolsErrorTests` prüft das per Reflection über alle Tools.
 
 ### Positives Beispiel
-- `Tools/InventoryObjectTools.cs:44-47`, `Tools/LendingTools.cs:62-65`
+- `Tools/BookingTools.cs`, `Tools/LendingTools.cs` (`delete_lending` mit Papierkorb)
 
 ### Negatives Beispiel
-- Ohne `try/catch`: `Tools/ContactDetailsTools.cs:45,62,82`, `Tools/InvoiceTools.cs:43,282`
-- Abweichender Variablenname: `Tools/MemberTools.cs:93,147,169` (`e`)
+- `$"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}"` (altes Format, nennt keinen Vorgang)
 
 ### Review-Frage
-Kann aus dieser Tool-Methode irgendeine Exception entkommen?
+Kann aus dieser Tool-Methode irgendeine Exception (außer dem Abbruch) entkommen, und nennt der Fehlertext den Vorgang?
 
 ### Schweregrad
 MUST
 
 ### Automatisierbar
-Teilweise. Tool-Methoden ohne `try` lassen sich per Roslyn- oder Textanalyse finden.
+Ja: `AllToolsErrorTests` ruft jedes Tool mit werfendem Client auf.
 
 ---
 

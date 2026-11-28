@@ -67,6 +67,6 @@ public class CustomFieldCollectionToolsTests
 
         var result = await tools.GetCustomFieldCollection(9, CancellationToken.None);
 
-        Assert.StartsWith("ERROR: UnauthorizedAccessException", result);
+        Assert.StartsWith("ERROR: Could not load Custom field collection with ID 9. API error: UnauthorizedAccessException: Authentication failed", result);
     }
 }

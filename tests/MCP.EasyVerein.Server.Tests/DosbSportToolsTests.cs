@@ -59,7 +59,7 @@ public class DosbSportToolsTests
 
         var result = await tools.GetDosbSport(9, CancellationToken.None);
 
-        Assert.StartsWith("ERROR: UnauthorizedAccessException", result);
+        Assert.Equal("ERROR: Could not load DOSB sport with ID 9. API error: UnauthorizedAccessException: Authentication failed. Please check the API token.", result);
     }
 
     /// <summary>

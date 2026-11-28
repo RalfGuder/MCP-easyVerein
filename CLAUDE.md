@@ -92,8 +92,8 @@ Unterstützt: v1.4, v1.5, v1.6, v1.7, v2.0 (Default: v2.0)
 | Endpoint            | User Story | MCP-Tools                                                |
 |---------------------|------------|----------------------------------------------------------|
 | Member              | US-0001    | list, get, create, update (PATCH), delete                |
-| ContactDetails      | US-0001, US-0073 | list, get, create, update (PATCH), delete (prüft nach Fehler per Nachlesen) |
-| Invoice             | US-0001, US-0061, US-0072, US-0073 | list, get, create, update (PATCH), delete (prüft nach Fehler per Nachlesen), create_receipt |
+| ContactDetails      | US-0001, US-0073 | list, get, create, update (PATCH), delete |
+| Invoice             | US-0001, US-0061, US-0072, US-0073 | list, get, create, update (PATCH), delete, create_receipt |
 | Event               | US-0001    | list, get, create, update (PATCH), delete                |
 | Booking             | US-0009    | list, get, create, update (PATCH), delete                |
 | Calendar            | US-0014    | list, get, create, update (PATCH), delete                |
@@ -118,6 +118,13 @@ Unterstützt: v1.4, v1.5, v1.6, v1.7, v2.0 (Default: v2.0)
 | Lending             | US-0029    | list, get, create, update (PATCH), delete (Papierkorb)   |
 | AccountingPlan      | US-0035    | list, get, update (Konten frei-/abschalten per add/remove-IDs); kein create/delete (ein Plan je Verein) |
 
+### Fehlerformat der Tools (US-0076)
+
+- Alle Fehlertexte entstehen über `ToolError` (Server): `ERROR: <Vorgang> API error: HTTP <code>: <Typ>: <Meldung>[ Cause: <innere Meldung>]`. Vorlagen: `ToolError.List/Load/Create/Update`; Meldungen über 500 Zeichen werden gekürzt (`… (truncated)`); 401/403 englisch (`Authentication failed (HTTP <code>). Please check the API token.`).
+- `catch (Exception ex) when (ToolError.IsReported(ex, ct))` – Abbruch durch den Aufrufer wird weitergereicht.
+- Alle 22 `delete_*`-Tools nutzen `VerifiedDelete`: Fehler → Nachlesen; weg oder im Papierkorb (`DeletedBy` gesetzt) → Erfolg + `Note:`; 404 + nicht gefunden → `<Resource> does not exist (nothing to delete).`; noch da → `ERROR: … was not deleted and still exists.`
+- `get_*` bei 404 → `<Resource> with ID <n> not found.` (ohne `ERROR:`).
+
 ### Antwortformat der Tools (US-0064)
 
 - Alle Tool-Antworten laufen über `ToolJson` (Server): kompaktes JSON, `null`-Felder entfallen, Umlaute unescaped (`UnsafeRelaxedJsonEscaping`; Ausgabe nie in HTML).
@@ -141,8 +148,8 @@ Unterstützt: v1.4, v1.5, v1.6, v1.7, v2.0 (Default: v2.0)
 - **Domain.Tests** — Entity- und Value-Object-Tests (181)
 - **Application.Tests** — Konfigurationsauflösung (13)
 - **Infrastructure.Tests** — HTTP-Client mit gemocktem HttpMessageHandler (257)
-- **Server.Tests** — Tool- und Prompt-Tests (269)
-- **Gesamt: 720 Tests**
+- **Server.Tests** — Tool- und Prompt-Tests (785)
+- **Gesamt: 1236 Tests**
 
 ### Laufender MCP-Server blockiert den Build
 

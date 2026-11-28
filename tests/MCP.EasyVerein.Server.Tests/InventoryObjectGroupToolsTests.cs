@@ -174,11 +174,12 @@ public class InventoryObjectGroupToolsTests
         var mock = new Mock<IEasyVereinApiClient>();
         mock.Setup(c => c.DeleteInventoryObjectGroupAsync(9, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("403"));
+        mock.Setup(c => c.GetInventoryObjectGroupAsync(9, It.IsAny<CancellationToken>())).ReturnsAsync(new InventoryObjectGroup { Id = 9 });
 
         var tools = new InventoryObjectGroupTools(mock.Object);
 
         var result = await tools.DeleteInventoryObjectGroup(9, CancellationToken.None);
 
-        Assert.StartsWith("ERROR: HttpRequestException", result);
+        Assert.Equal("ERROR: Inventory object group with ID 9 was not deleted and still exists. API error: HttpRequestException: 403", result);
     }
 }

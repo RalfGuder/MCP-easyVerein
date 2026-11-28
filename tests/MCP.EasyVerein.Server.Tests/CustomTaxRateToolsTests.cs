@@ -91,11 +91,12 @@ public class CustomTaxRateToolsTests
         var mock = new Mock<IEasyVereinApiClient>();
         mock.Setup(c => c.DeleteCustomTaxRateAsync(9, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("403"));
+        mock.Setup(c => c.GetCustomTaxRateAsync(9, It.IsAny<CancellationToken>())).ReturnsAsync(new CustomTaxRate { Id = 9 });
 
         var tools = new CustomTaxRateTools(mock.Object);
 
         var result = await tools.DeleteCustomTaxRate(9, CancellationToken.None);
 
-        Assert.StartsWith("ERROR: HttpRequestException", result);
+        Assert.Equal("ERROR: Custom tax rate with ID 9 was not deleted and still exists. API error: HttpRequestException: 403", result);
     }
 }

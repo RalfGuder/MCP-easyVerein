@@ -246,6 +246,6 @@ public class LendingToolsTests
             null, null, null, null, null, null, null, null, null, null, ct: CancellationToken.None);
 
         Assert.StartsWith("ERROR", result);
-        Assert.Contains("bad token", result);
+        Assert.Contains("Could not list lendings. API error: UnauthorizedAccessException: Authentication failed", result);
     }
 }
