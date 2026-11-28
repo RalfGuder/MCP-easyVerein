@@ -13,6 +13,12 @@ namespace MCP.EasyVerein.Server.Tools;
 /// </summary>
 internal static partial class VerifiedDelete
 {
+    /// <summary>
+    /// The prefix of every error response of a verified delete; also used by the invoice tools,
+    /// so that <c>delete_invoice</c> reports errors like all other invoice tools.
+    /// </summary>
+    internal const string ErrorPrefix = "ERROR: ";
+
     /// <summary>Matches the HTTP status code in messages such as <c>HTTP 401</c>.</summary>
     /// <returns>The regular expression.</returns>
     [GeneratedRegex(@"\bHTTP ([0-9]{3})\b", RegexOptions.None, matchTimeoutMilliseconds: 100)]
@@ -48,12 +54,12 @@ internal static partial class VerifiedDelete
         var apiError = DescribeError(deleteError);
         var (stillExists, readError) = await TryReadExistsAsync(exists, ct);
         if (readError is not null)
-            return $"ERROR: It is unclear whether {target.Resource} {target.Was} deleted. " +
+            return $"{ErrorPrefix}It is unclear whether {target.Resource} {target.Was} deleted. " +
                    $"The API reported an error while deleting ({apiError}), " +
                    $"and re-reading failed as well ({DescribeError(readError)}).";
 
         return stillExists
-            ? $"ERROR: {target.Resource} {target.Was} not deleted and still {target.Exists}. API error: {apiError}"
+            ? $"{ErrorPrefix}{target.Resource} {target.Was} not deleted and still {target.Exists}. API error: {apiError}"
             : $"{target.SuccessMessage} Note: the API reported an error while deleting ({apiError}), " +
               "but re-reading shows it no longer exists.";
     }
@@ -114,7 +120,7 @@ internal static partial class VerifiedDelete
     {
         var status = GetStatusCode(ex);
         var code = status is null ? string.Empty : $" (HTTP {status})";
-        return $"ERROR: {target.Resource} {target.Was} not deleted. Authentication failed{code}. " +
+        return $"{ErrorPrefix}{target.Resource} {target.Was} not deleted. Authentication failed{code}. " +
                "Please check the API token.";
     }
 

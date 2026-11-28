@@ -402,8 +402,11 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
         }
     }
 
-    /// <summary>The prefix of every error response of the invoice tools.</summary>
-    private const string ErrorPrefix = "ERROR: ";
+    /// <summary>
+    /// The prefix of every error response of the invoice tools; shared with <see cref="VerifiedDelete"/>,
+    /// which builds the error responses of <c>delete_invoice</c>.
+    /// </summary>
+    private const string ErrorPrefix = VerifiedDelete.ErrorPrefix;
 
     /// <summary>The allowed <c>kind</c> values for tool descriptions; must match <see cref="InvoiceCodes.Kinds"/>.</summary>
     private const string KindValues = "balance, donation, membership, revenue, expense, cancel, credit, selfIssuedReceipt";
