@@ -42,7 +42,9 @@ Gültige API-Codes (live bestätigt bzw. aus API-Antworten):
 - Fehlermeldungen für den Nutzer folgen dem bestehenden `ERROR: …`-Muster der Tools.
 
 ## Offene Fragen
-- [ ] Nimmt die API `selfIssuedReceipt` beim Anlegen in genau dieser Schreibweise an? Bisher nur als Rückgabewert belegt (Beleg 544). Nach dem Merge live prüfen.
+- [x] Nimmt die API `selfIssuedReceipt` beim Anlegen in genau dieser Schreibweise an? Bisher nur als Rückgabewert belegt (Beleg 544). Nach dem Merge live prüfen.
+  - **Ja (Live-Prüfung 2026-11-28, Stand `7ac04cd`):** `create_invoice` mit `kind: "SELFISSUEDRECEIPT"` und `paymentInformation: "Nothing"` sendete `selfIssuedReceipt`/`nothing`; die API legte den Test-Entwurf 608510814 damit an und lieferte die Werte beim Lesen unverändert zurück. Ungültige Werte (`Ausgabe`, `Bar`) wurden ohne API-Aufruf mit einer gemeinsamen `ERROR:`-Meldung abgelehnt.
+  - Nebenbefund: Bei `selfIssuedReceipt` setzt easyVerein den Empfänger selbst auf die Vereinsadresse; der übergebene `receiver` wird überschrieben.
 
 ## Product Decisions
 - Doku korrigieren **und** Eingabe normalisieren: Ein LLM-Client soll nicht am ersten Versuch scheitern, auch wenn er aus Gewohnheit großschreibt. (2026-11-28)

@@ -39,7 +39,10 @@
 - Fehlermeldungen folgen dem bestehenden `ERROR: …`-Muster.
 
 ## Offene Fragen
-- [ ] Welche Antwort liefert easyVerein auf `DELETE /invoice/{id}` für einen Entwurf tatsächlich (Status, Body)? Beim nächsten echten Löschen eines Entwurfs mitschneiden, um die Ursache im API-Client gezielt zu beheben.
+- [x] Welche Antwort liefert easyVerein auf `DELETE /invoice/{id}` für einen Entwurf tatsächlich (Status, Body)? Beim nächsten echten Löschen eines Entwurfs mitschneiden, um die Ursache im API-Client gezielt zu beheben.
+  - **Live-Prüfung 2026-11-28 (Stand `7ac04cd`):** `delete_invoice` auf einen frischen Entwurf ohne Buchung (608510814) antwortete `Invoice with ID 608510814 has been deleted.` ohne `Note:`, die API meldete also Erfolg (2xx). `get_invoice` lieferte danach „not found“.
+  - Der Entwurf landet dabei im Papierkorb (`GET /api/v2.0/wastebasket/invoice/`, Trailing-Slash nötig, sonst 301), nicht endgültig gelöscht. Endgültig erst per `DELETE /api/v2.0/wastebasket/invoice/{id}/` (204).
+  - Der Fehler aus #167 (generische MCP-Meldung) trat dabei nicht auf und ist damit nicht reproduziert. Tritt er erneut auf, entscheidet jetzt das Nachlesen über die Antwort.
 
 ## Product Decisions
 - Nach einem Fehler entscheidet ein erneutes Lesen über die Rückmeldung: Die Meldung soll dem tatsächlichen Zustand entsprechen (Lehre aus PR #131). (2026-11-28)
