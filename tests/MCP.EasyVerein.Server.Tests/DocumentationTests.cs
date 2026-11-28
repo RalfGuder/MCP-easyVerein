@@ -12,15 +12,33 @@ public class DocumentationTests
     /// <summary>The repository root directory (contains MCP.EasyVerein.sln).</summary>
     private static readonly string RepoRoot = FindRepoRoot();
 
-    /// <summary>Walks up from the test binary directory until the solution file is found.</summary>
+    /// <summary>
+    /// Walks up from the test binary directory, then from this source file's directory
+    /// (needed with <c>--artifacts-path</c> outside the repo), until the solution file is found.
+    /// </summary>
     /// <returns>The absolute path of the repository root.</returns>
     private static string FindRepoRoot()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        return FindUpwards(AppContext.BaseDirectory)
+            ?? FindUpwards(Path.GetDirectoryName(SourceFilePath()))
+            ?? throw new InvalidOperationException("Repository root not found.");
+    }
+
+    /// <summary>Walks up from the given directory until a directory containing the solution file is found.</summary>
+    /// <param name="start">The start directory, may be null.</param>
+    /// <returns>The directory containing the solution file, or null.</returns>
+    private static string? FindUpwards(string? start)
+    {
+        var dir = string.IsNullOrEmpty(start) ? null : new DirectoryInfo(start);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "MCP.EasyVerein.sln")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new InvalidOperationException("Repository root not found.");
+        return dir?.FullName;
     }
+
+    /// <summary>Returns the compile-time path of this source file.</summary>
+    /// <param name="path">Filled in by the compiler.</param>
+    /// <returns>The source file path.</returns>
+    private static string SourceFilePath([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
 
     /// <summary>Reads a file relative to the repository root.</summary>
     /// <param name="relativePath">Path relative to the repository root.</param>
