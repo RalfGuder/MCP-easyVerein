@@ -3,11 +3,9 @@ using System.Net;
 using System.Reflection;
 using System.Text.Json;
 using MCP.EasyVerein.Application.Configuration;
-using MCP.EasyVerein.Domain.Entities;
-using MCP.EasyVerein.Domain.Interfaces;
+using MCP.EasyVerein.Domain.ValueObjects;
 using MCP.EasyVerein.Infrastructure.ApiClient;
 using MCP.EasyVerein.Server.Tools;
-using Moq;
 
 namespace MCP.EasyVerein.Server.Tests;
 
@@ -20,13 +18,6 @@ public class InvoiceEnumValuesTests
 {
     /// <summary>The ID of the invoice used in update tests.</summary>
     private const long InvoiceId = 607989039;
-
-    /// <summary>All allowed kinds in API spelling.</summary>
-    private static readonly string[] Kinds =
-        { "balance", "donation", "membership", "revenue", "expense", "cancel", "credit", "selfIssuedReceipt" };
-
-    /// <summary>All allowed payment information values in API spelling.</summary>
-    private static readonly string[] PaymentInfos = { "nothing", "account", "debit", "cash" };
 
     /// <summary>Creates a v2.0 configuration.</summary>
     /// <returns>The configuration.</returns>
@@ -75,8 +66,11 @@ public class InvoiceEnumValuesTests
     /// <param name="paymentInformation">The payment information argument.</param>
     /// <returns>The tool result.</returns>
     private static Task<string> Create(InvoiceTools tools, string? kind, string? paymentInformation) =>
-        tools.CreateInvoice("R-1", 10m, "Test", kind, null, paymentInformation, null, null, null, null,
-            null, null, null, null, null, null, null, CancellationToken.None);
+        tools.CreateInvoice(invoiceNumber: "R-1", totalPrice: 10m, description: "Test",
+            kind: kind, refNumber: null, paymentInformation: paymentInformation,
+            actualCallStateName: null, callStateDelayDays: null, accnumber: null, guid: null, mode: null,
+            offerStatus: null, receiver: null, relatedAddressId: null, relatedBookingIds: null,
+            isReceipt: null, isDraft: null, ct: CancellationToken.None);
 
     /// <summary>Calls <c>update_invoice</c> with the given kind and payment information.</summary>
     /// <param name="tools">The tools.</param>
@@ -84,8 +78,27 @@ public class InvoiceEnumValuesTests
     /// <param name="paymentInformation">The payment information argument.</param>
     /// <returns>The tool result.</returns>
     private static Task<string> Update(InvoiceTools tools, string? kind, string? paymentInformation) =>
-        tools.UpdateInvoice(InvoiceId, null, null, null, null, null, kind, paymentInformation, null, null,
-            CancellationToken.None);
+        tools.UpdateInvoice(id: InvoiceId, description: null, totalPrice: null, receiver: null,
+            relatedAddressId: null, relatedBookingIds: null, kind: kind, paymentInformation: paymentInformation,
+            isReceipt: null, isDraft: null, ct: CancellationToken.None);
+
+    /// <summary>Calls <c>update_invoice</c> or <c>create_invoice</c> with the given kind and payment information.</summary>
+    /// <param name="tools">The tools.</param>
+    /// <param name="useUpdate">Whether to call update_invoice instead of create_invoice.</param>
+    /// <param name="kind">The kind argument.</param>
+    /// <param name="paymentInformation">The payment information argument.</param>
+    /// <returns>The tool result.</returns>
+    private static Task<string> Call(InvoiceTools tools, bool useUpdate, string? kind, string? paymentInformation) =>
+        useUpdate ? Update(tools, kind, paymentInformation) : Create(tools, kind, paymentInformation);
+
+    /// <summary>Asserts that a text contains every given code.</summary>
+    /// <param name="text">The text to check.</param>
+    /// <param name="codes">The codes that must appear.</param>
+    private static void AssertContainsAll(string text, IEnumerable<string> codes)
+    {
+        foreach (var code in codes)
+            Assert.Contains(code, text);
+    }
 
     /// <summary>Reads a string property from a JSON body.</summary>
     /// <param name="body">The JSON body.</param>
@@ -128,10 +141,16 @@ public class InvoiceEnumValuesTests
     public void CreateInvoice_Description_ListsApiCodes()
     {
         var text = DescriptionOf(nameof(InvoiceTools.CreateInvoice));
-        foreach (var code in Kinds.Concat(PaymentInfos))
-            Assert.Contains(code, text);
+        AssertContainsAll(text, InvoiceCodes.Kinds.Concat(InvoiceCodes.PaymentInformation));
         foreach (var wrong in new[] { "Balance", "Expense", "Selfissuedreceipt", "Nothing", "Cash", "Account", "Debit" })
             Assert.DoesNotContain(wrong, text);
+    }
+
+    /// <summary>The create_invoice description uses the plural "Supported kinds:", matching "Supported modes:".</summary>
+    [Fact]
+    public void CreateInvoice_Description_UsesPluralKinds()
+    {
+        Assert.Contains("Supported kinds:", DescriptionOf(nameof(InvoiceTools.CreateInvoice)));
     }
 
     /// <summary>AK-1: The kind and paymentInformation parameters of both tools list the API codes only.</summary>
@@ -142,14 +161,12 @@ public class InvoiceEnumValuesTests
     public void Parameters_Description_ListApiCodes(string method)
     {
         var kindText = DescriptionOf(method, "kind");
-        foreach (var code in Kinds)
-            Assert.Contains(code, kindText);
+        AssertContainsAll(kindText, InvoiceCodes.Kinds);
         Assert.DoesNotContain("Expense", kindText);
         Assert.DoesNotContain("Selfissuedreceipt", kindText);
 
         var payText = DescriptionOf(method, "paymentInformation");
-        foreach (var code in PaymentInfos)
-            Assert.Contains(code, payText);
+        AssertContainsAll(payText, InvoiceCodes.PaymentInformation);
         Assert.DoesNotContain("Nothing", payText);
         Assert.DoesNotContain("Cash", payText);
     }
@@ -200,104 +217,67 @@ public class InvoiceEnumValuesTests
         Assert.Equal("cash", Prop(body, "paymentInformation"));
     }
 
-    /// <summary>AK-5: An unknown kind is rejected with ERROR, the parameter, the value and all allowed values; no API call.</summary>
+    /// <summary>
+    /// AK-5 / EC-2: Unknown values are rejected with ERROR, naming each invalid parameter, its value and
+    /// all allowed values; no API call is made.
+    /// </summary>
     /// <param name="useUpdate">Whether to call update_invoice instead of create_invoice.</param>
+    /// <param name="kind">The kind argument.</param>
+    /// <param name="paymentInformation">The payment information argument.</param>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task UnknownKind_ReturnsError_WithoutApiCall(bool useUpdate)
+    [InlineData(false, "Ausgabe", null)]
+    [InlineData(true, "Ausgabe", null)]
+    [InlineData(true, "Spende", null)]
+    [InlineData(false, null, "Bar")]
+    [InlineData(true, null, "Bar")]
+    [InlineData(false, "Ausgabe", "Bar")]
+    [InlineData(true, "Ausgabe", "Bar")]
+    public async Task UnknownValues_ReturnError_WithoutApiCall(bool useUpdate, string? kind, string? paymentInformation)
     {
         var handler = new RecordingHandler();
-        var tools = CreateTools(handler);
-        var result = useUpdate ? await Update(tools, "Ausgabe", null) : await Create(tools, "Ausgabe", null);
+        var result = await Call(CreateTools(handler), useUpdate, kind, paymentInformation);
 
         Assert.StartsWith("ERROR:", result);
-        Assert.Contains("kind", result);
-        Assert.Contains("Ausgabe", result);
-        foreach (var code in Kinds)
-            Assert.Contains(code, result);
+        if (kind is not null)
+        {
+            Assert.Contains("'kind'", result);
+            Assert.Contains($"'{kind}'", result);
+            AssertContainsAll(result, InvoiceCodes.Kinds);
+        }
+        if (paymentInformation is not null)
+        {
+            Assert.Contains("'paymentInformation'", result);
+            Assert.Contains($"'{paymentInformation}'", result);
+            AssertContainsAll(result, InvoiceCodes.PaymentInformation);
+        }
         Assert.Empty(handler.Requests);
     }
 
-    /// <summary>AK-5: An unknown payment information is rejected with all allowed values; no API call.</summary>
+    /// <summary>
+    /// AK-6: Empty kind/paymentInformation (null, "", whitespace only, literal "null") count as missing.
+    /// update_invoice leaves them out of the PATCH; create_invoice leaves them out of the POST, exactly as
+    /// it always did for <c>null</c>. Both tools therefore treat empty values the same way.
+    /// </summary>
     /// <param name="useUpdate">Whether to call update_invoice instead of create_invoice.</param>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task UnknownPaymentInformation_ReturnsError_WithoutApiCall(bool useUpdate)
-    {
-        var handler = new RecordingHandler();
-        var tools = CreateTools(handler);
-        var result = useUpdate ? await Update(tools, null, "Bar") : await Create(tools, null, "Bar");
-
-        Assert.StartsWith("ERROR:", result);
-        Assert.Contains("paymentInformation", result);
-        Assert.Contains("Bar", result);
-        foreach (var code in PaymentInfos)
-            Assert.Contains(code, result);
-        Assert.Empty(handler.Requests);
-    }
-
-    /// <summary>EC-2: Both values invalid → one message naming both parameters with their allowed values; no API call.</summary>
-    /// <param name="useUpdate">Whether to call update_invoice instead of create_invoice.</param>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task BothInvalid_ReturnsCombinedError(bool useUpdate)
-    {
-        var handler = new RecordingHandler();
-        var tools = CreateTools(handler);
-        var result = useUpdate ? await Update(tools, "Ausgabe", "Bar") : await Create(tools, "Ausgabe", "Bar");
-
-        Assert.StartsWith("ERROR:", result);
-        Assert.Contains("'kind'", result);
-        Assert.Contains("'paymentInformation'", result);
-        Assert.Contains("Ausgabe", result);
-        Assert.Contains("Bar", result);
-        foreach (var code in Kinds.Concat(PaymentInfos))
-            Assert.Contains(code, result);
-        Assert.Empty(handler.Requests);
-    }
-
-    /// <summary>AK-6: update_invoice leaves empty kind/paymentInformation out of the PATCH.</summary>
     /// <param name="value">The empty value.</param>
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData("null")]
-    public async Task UpdateInvoice_EmptyValues_OmittedFromPatch(string? value)
+    [InlineData(false, null)]
+    [InlineData(false, "")]
+    [InlineData(false, "   ")]
+    [InlineData(false, "null")]
+    [InlineData(true, null)]
+    [InlineData(true, "")]
+    [InlineData(true, "   ")]
+    [InlineData(true, "null")]
+    public async Task EmptyValues_OmittedFromRequest(bool useUpdate, string? value)
     {
         var handler = new RecordingHandler();
-        var result = await Update(CreateTools(handler), value, value);
+        var result = await Call(CreateTools(handler), useUpdate, value, value);
 
         Assert.DoesNotContain("ERROR", result);
-        var (_, body) = Assert.Single(handler.Requests);
+        var (method, body) = Assert.Single(handler.Requests);
+        Assert.Equal(useUpdate ? HttpMethod.Patch : HttpMethod.Post, method);
         Assert.False(HasProp(body, "kind"));
         Assert.False(HasProp(body, "paymentInformation"));
-    }
-
-    /// <summary>AK-6: create_invoice passes empty kind/paymentInformation through unchanged, as before.</summary>
-    /// <param name="value">The empty value.</param>
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    public async Task CreateInvoice_EmptyValues_PassedThroughUnchanged(string? value)
-    {
-        var mock = new Mock<IEasyVereinApiClient>();
-        Invoice? captured = null;
-        mock.Setup(c => c.CreateInvoiceAsync(It.IsAny<Invoice>(), It.IsAny<CancellationToken>()))
-            .Callback<Invoice, CancellationToken>((inv, _) => captured = inv)
-            .ReturnsAsync(new Invoice { Id = 1 });
-
-        var result = await new InvoiceTools(mock.Object, CreateConfig()).CreateInvoice(
-            "R-1", 10m, "Test", value, null, value, null, null, null, null,
-            null, null, null, null, null, null, null, CancellationToken.None);
-
-        Assert.DoesNotContain("ERROR", result);
-        Assert.NotNull(captured);
-        Assert.Equal(value, captured!.Kind);
-        Assert.Equal(value, captured.PaymentInformation);
     }
 }
