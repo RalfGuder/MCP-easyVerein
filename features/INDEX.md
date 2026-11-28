@@ -13,7 +13,7 @@ Nächste freie ID: US-0076
 | US-0069 | Konfigurationsdatei als zusätzliche Quelle | Planned | features/US-0069-konfigurationsdatei/ |
 | US-0070 | API-Version pro Lese-Aufruf wählen | Planned | features/US-0070-api-version-pro-aufruf/ |
 | US-0071 | Lokaler HTTP-Transport | Planned | features/US-0071-http-transport-lokal/ |
-| US-0072 | create_invoice/update_invoice – Belegart und Zahlungsinformation in jeder Schreibweise | Planned | features/US-0072-invoice-enum-werte/ |
+| US-0072 | create_invoice/update_invoice – Belegart und Zahlungsinformation in jeder Schreibweise | Architected | features/US-0072-invoice-enum-werte/ |
 | US-0073 | delete_invoice/delete_contact_details – Rückmeldung entspricht dem Zustand | Planned | features/US-0073-delete-fehlerbehandlung/ |
 | US-0074 | create_invoice/update_invoice – Rechnungs- und Leistungsdatum setzen | Planned | features/US-0074-invoice-datum/ |
 | US-0075 | Beleg-PDF per API hochladen | Roadmap | – |
