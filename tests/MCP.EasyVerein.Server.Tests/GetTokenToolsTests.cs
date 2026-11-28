@@ -149,6 +149,53 @@ public class GetTokenToolsTests
     }
 
     /// <summary>
+    /// Verifies that an echoed password reaching across the truncation limit is removed completely:
+    /// redaction runs before truncation, also for the inner message (EC-7).
+    /// </summary>
+    [Fact]
+    public async Task GetToken_OnException_RedactsPasswordBeforeTruncation()
+    {
+        var password = "Pw" + new string('q', 60) + "Ende!";
+        var body = new string('x', 470) + password;
+        var mock = new Mock<IEasyVereinApiClient>();
+        mock.Setup(c => c.GetTokenAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException($"HTTP 400 (Bad Request): {body}",
+                new InvalidOperationException("inner " + new string('y', 480) + password)));
+
+        var tools = new GetTokenTools(mock.Object);
+
+        var result = await tools.GetToken("abnahme", password, null, CancellationToken.None);
+
+        Assert.StartsWith("ERROR: Could not log in to easyVerein. API error: HttpRequestException: HTTP 400 (Bad Request): ", result);
+        Assert.DoesNotContain("Pwqq", result);
+        Assert.DoesNotContain("qqqq", result);
+        Assert.Contains(" Cause: inner ", result);
+    }
+
+    /// <summary>
+    /// Verifies that a rejected login (401/403) points to username and password, not to an API token.
+    /// </summary>
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    public async Task GetToken_OnAuthenticationFailure_AsksToCheckUsernameAndPassword(int status)
+    {
+        var mock = new Mock<IEasyVereinApiClient>();
+        mock.Setup(c => c.GetTokenAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new UnauthorizedAccessException($"Authentifizierung fehlgeschlagen (HTTP {status})."));
+
+        var tools = new GetTokenTools(mock.Object);
+
+        var result = await tools.GetToken("abnahme", "pw-xyz", null, CancellationToken.None);
+
+        Assert.Equal(
+            "ERROR: Could not log in to easyVerein. API error: UnauthorizedAccessException: " +
+            $"Authentication failed (HTTP {status}). Please check username and password.",
+            result);
+        Assert.DoesNotContain("API token", result);
+    }
+
+    /// <summary>
     /// Verifies that non-secret fields of an error body stay readable after redaction.
     /// </summary>
     [Fact]
