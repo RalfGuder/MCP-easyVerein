@@ -2174,7 +2174,7 @@ public class EasyVereinApiClient : IEasyVereinApiClient
         {
             var body = await response.Content.ReadAsStringAsync(ct);
             throw new HttpRequestException(
-                $"HTTP {(int)response.StatusCode} ({response.ReasonPhrase}): {body}");
+                $"HTTP {(int)response.StatusCode} ({response.ReasonPhrase}): {body}", null, response.StatusCode);
         }
     }
 

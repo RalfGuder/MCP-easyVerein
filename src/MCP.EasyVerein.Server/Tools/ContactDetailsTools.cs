@@ -88,11 +88,13 @@ public sealed class ContactDetailsTools(IEasyVereinApiClient client)
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A confirmation message.</returns>
     [McpServerTool, Description("Delete contact details")]
-    public async Task<string> DeleteContactDetails(long id, CancellationToken ct)
-    {
-        await client.DeleteContactDetailsAsync(id, ct);
-        return $"Contact details with ID {id} have been deleted.";
-    }
+    public Task<string> DeleteContactDetails(long id, CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            () => client.DeleteContactDetailsAsync(id, ct),
+            async () => await client.GetContactDetailsAsync(id, ct) is not null,
+            $"Contact details with ID {id} have been deleted.",
+            $"Contact details with ID {id}",
+            ct);
 
     /// <summary>
     /// Updates existing contact details. Only the provided fields are modified (PATCH semantics).

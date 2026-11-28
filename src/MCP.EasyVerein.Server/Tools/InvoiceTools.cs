@@ -348,13 +348,18 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
     /// </summary>
     /// <param name="id">The unique identifier of the invoice to delete.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>A confirmation message.</returns>
+    /// <returns>
+    /// A confirmation message; if the API reports an error, the invoice is re-read and the
+    /// response reflects whether it is gone (success with note) or not (<c>ERROR:</c>) (US-0073).
+    /// </returns>
     [McpServerTool(Name = "delete_invoice"), Description("Delete a invoice. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteInvoice(long id, CancellationToken ct)
-    {
-        await client.DeleteInvoiceAsync(id, ct);
-        return $"Invoice with ID {id} has been deleted.";
-    }
+    public Task<string> DeleteInvoice(long id, CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            () => client.DeleteInvoiceAsync(id, ct),
+            async () => await client.GetInvoiceAsync(id, ct) is not null,
+            $"Invoice with ID {id} has been deleted.",
+            $"Invoice with ID {id}",
+            ct);
 
     /// <summary>The format of the receipt date sent to the API and accepted from the caller.</summary>
     private const string ReceiptDateFormat = "yyyy-MM-dd";

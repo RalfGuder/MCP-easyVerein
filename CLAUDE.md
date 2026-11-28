@@ -92,8 +92,8 @@ Unterstützt: v1.4, v1.5, v1.6, v1.7, v2.0 (Default: v2.0)
 | Endpoint            | User Story | MCP-Tools                                                |
 |---------------------|------------|----------------------------------------------------------|
 | Member              | US-0001    | list, get, create, update (PATCH), delete                |
-| ContactDetails      | US-0001    | list, get, create, update (PATCH), delete                |
-| Invoice             | US-0001, US-0061, US-0072 | list, get, create, update (PATCH), delete, create_receipt |
+| ContactDetails      | US-0001, US-0073 | list, get, create, update (PATCH), delete (prüft nach Fehler per Nachlesen) |
+| Invoice             | US-0001, US-0061, US-0072, US-0073 | list, get, create, update (PATCH), delete (prüft nach Fehler per Nachlesen), create_receipt |
 | Event               | US-0001    | list, get, create, update (PATCH), delete                |
 | Booking             | US-0009    | list, get, create, update (PATCH), delete                |
 | Calendar            | US-0014    | list, get, create, update (PATCH), delete                |
