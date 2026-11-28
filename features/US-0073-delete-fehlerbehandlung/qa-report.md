@@ -28,3 +28,12 @@
 
 ## Befunde
 - Low: Bei Kontaktdaten lautet ein Satz grammatisch unsauber „Contact details … was not deleted“. Inhaltlich korrekt, kein Einfluss auf Tests.
+
+## Nachtrag: Review-Runde PR #177 (2026-11-28)
+- Statuscode-Erkennung: `[GeneratedRegex]` mit `[0-9]` und Zeitlimit, `int.TryParse` (wirft nie). Test mit arabisch-indischen Ziffern ✅
+- Ungültiger API-Token (401/403) beim Löschen → `ERROR: … was not deleted. Authentication failed (HTTP 401). Please check the API token.` ohne Nachlesen ✅
+- Statuscode erscheint nur einmal (kein Präfix, wenn er schon in der Meldung steht) ✅
+- Programmierfehler (`NullReferenceException`, `ArgumentException` …) werden nicht als API-Fehler gemeldet, sondern weitergereicht; `null`-Argumente → `ArgumentNullException` ✅
+- Grammatik Kontaktdaten: „were not deleted and still exist“ ✅ (Befund Low erledigt)
+- 404 beim Löschen bleibt Erfolg mit Hinweis (Spec EC-1).
+- Tests: 676 grün (13/163/257/243).

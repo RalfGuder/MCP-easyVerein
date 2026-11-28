@@ -352,13 +352,13 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
     /// A confirmation message; if the API reports an error, the invoice is re-read and the
     /// response reflects whether it is gone (success with note) or not (<c>ERROR:</c>) (US-0073).
     /// </returns>
-    [McpServerTool(Name = "delete_invoice"), Description("Delete a invoice. Only authorized users are able to perform this action!")]
+    /// <exception cref="OperationCanceledException">The caller cancelled the call.</exception>
+    [McpServerTool(Name = "delete_invoice"), Description("Delete an invoice. Only authorized users are able to perform this action!")]
     public Task<string> DeleteInvoice(long id, CancellationToken ct) =>
         VerifiedDelete.RunAsync(
+            new DeleteTarget($"Invoice with ID {id}"),
             () => client.DeleteInvoiceAsync(id, ct),
             async () => await client.GetInvoiceAsync(id, ct) is not null,
-            $"Invoice with ID {id} has been deleted.",
-            $"Invoice with ID {id}",
             ct);
 
     /// <summary>The format of the receipt date sent to the API and accepted from the caller.</summary>

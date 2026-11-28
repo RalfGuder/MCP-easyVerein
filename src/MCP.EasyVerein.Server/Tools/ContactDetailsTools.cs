@@ -86,14 +86,17 @@ public sealed class ContactDetailsTools(IEasyVereinApiClient client)
     /// </summary>
     /// <param name="id">The unique identifier of the contact details to delete.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>A confirmation message.</returns>
+    /// <returns>
+    /// A confirmation message; if the API reports an error, the contact details are re-read and the
+    /// response reflects whether they are gone (success with note) or not (<c>ERROR:</c>) (US-0073).
+    /// </returns>
+    /// <exception cref="OperationCanceledException">The caller cancelled the call.</exception>
     [McpServerTool, Description("Delete contact details")]
     public Task<string> DeleteContactDetails(long id, CancellationToken ct) =>
         VerifiedDelete.RunAsync(
+            new DeleteTarget($"Contact details with ID {id}", Plural: true),
             () => client.DeleteContactDetailsAsync(id, ct),
             async () => await client.GetContactDetailsAsync(id, ct) is not null,
-            $"Contact details with ID {id} have been deleted.",
-            $"Contact details with ID {id}",
             ct);
 
     /// <summary>

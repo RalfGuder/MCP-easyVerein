@@ -12,9 +12,19 @@ namespace MCP.EasyVerein.Server.Tests;
 /// <summary>
 /// Tests for US-0073: <c>delete_invoice</c> and <c>delete_contact_details</c> report the actual state
 /// after a failed delete, and no <c>delete_*</c> tool surfaces the generic MCP error.
+/// The decision logic is tested once against <see cref="VerifiedDelete"/>; the tool tests only check the wiring.
 /// </summary>
 public class DeleteVerificationTests
 {
+    /// <summary>
+    /// The number of <c>delete_*</c> tools the server had when US-0073 was built. The reflection lookup
+    /// must find at least these, otherwise it silently tests fewer tools.
+    /// </summary>
+    private const int MinimumDeleteToolCount = 22;
+
+    /// <summary>The target used by the <see cref="VerifiedDelete"/> tests.</summary>
+    private static readonly DeleteTarget Invoice42 = new("Invoice with ID 42");
+
     /// <summary>Creates a configuration with API URL <c>https://easyverein.com/api</c> and version <c>v2.0</c>.</summary>
     private static EasyVereinConfiguration CreateConfig() => new()
     {
@@ -30,214 +40,233 @@ public class DeleteVerificationTests
     private static HttpRequestException ApiError(HttpStatusCode status, string body) =>
         new($"HTTP {(int)status} ({status}): {body}", null, status);
 
-    // ---------- Invoice ----------
+    /// <summary>Creates an exception like the one the API client throws for a rejected token.</summary>
+    /// <param name="status">The HTTP status code (401 or 403).</param>
+    /// <returns>The exception.</returns>
+    private static UnauthorizedAccessException AuthError(int status) =>
+        new($"Authentifizierung fehlgeschlagen (HTTP {status}). Bitte prüfen Sie Ihren API-Token.");
+
+    /// <summary>Returns a re-read that must not be called.</summary>
+    /// <returns>A delegate that fails the test when invoked.</returns>
+    private static Func<Task<bool>> NoReRead() =>
+        () => throw new Xunit.Sdk.XunitException("The resource must not be re-read.");
+
+    // ---------- VerifiedDelete ----------
 
     /// <summary>AK-1/AK-2: a successful delete reports success without re-reading.</summary>
     [Fact]
-    public async Task DeleteInvoice_WhenDeleteSucceeds_ReportsSuccess()
+    public async Task Run_WhenDeleteSucceeds_ReportsSuccess()
     {
-        var mock = new Mock<IEasyVereinApiClient>(MockBehavior.Strict);
-        mock.Setup(c => c.DeleteInvoiceAsync(42, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-
-        var result = await new InvoiceTools(mock.Object, CreateConfig()).DeleteInvoice(42, CancellationToken.None);
+        var result = await VerifiedDelete.RunAsync(Invoice42, () => Task.CompletedTask, NoReRead(), CancellationToken.None);
 
         Assert.Equal("Invoice with ID 42 has been deleted.", result);
-        mock.Verify(c => c.GetInvoiceAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    /// <summary>AK-3: delete fails, re-read says not found → success with a note naming status and message.</summary>
+    /// <summary>AK-3: delete fails, re-read says not found → success with a note naming status and message once.</summary>
     [Fact]
-    public async Task DeleteInvoice_WhenDeleteFailsAndInvoiceGone_ReportsSuccessWithNote()
+    public async Task Run_WhenDeleteFailsAndGone_ReportsSuccessWithNote()
     {
-        var mock = new Mock<IEasyVereinApiClient>();
-        mock.Setup(c => c.DeleteInvoiceAsync(42, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(ApiError(HttpStatusCode.InternalServerError, "boom"));
-        mock.Setup(c => c.GetInvoiceAsync(42, It.IsAny<CancellationToken>())).ReturnsAsync((Invoice?)null);
+        var result = await VerifiedDelete.RunAsync(Invoice42,
+            () => throw ApiError(HttpStatusCode.InternalServerError, "boom"),
+            () => Task.FromResult(false), CancellationToken.None);
 
-        var result = await new InvoiceTools(mock.Object, CreateConfig()).DeleteInvoice(42, CancellationToken.None);
-
-        Assert.StartsWith("Invoice with ID 42 has been deleted.", result);
-        Assert.DoesNotContain("ERROR", result);
-        Assert.Contains("500", result);
-        Assert.Contains("boom", result);
-        Assert.Contains("Note:", result);
+        Assert.Equal(
+            "Invoice with ID 42 has been deleted. Note: the API reported an error while deleting " +
+            "(HttpRequestException: HTTP 500 (InternalServerError): boom), but re-reading shows it no longer exists.",
+            result);
     }
 
-    /// <summary>EC-1: delete answers 404 and the invoice is gone → success, note names 404.</summary>
+    /// <summary>EC-1: delete answers 404 and the resource is gone → success, note names HTTP 404.</summary>
     [Fact]
-    public async Task DeleteInvoice_WhenDeleteReturns404AndInvoiceGone_ReportsSuccessWith404()
+    public async Task Run_WhenDeleteReturns404AndGone_ReportsSuccessWith404()
     {
-        var mock = new Mock<IEasyVereinApiClient>();
-        mock.Setup(c => c.DeleteInvoiceAsync(42, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(ApiError(HttpStatusCode.NotFound, "{\"detail\":\"Not found.\"}"));
-        mock.Setup(c => c.GetInvoiceAsync(42, It.IsAny<CancellationToken>())).ReturnsAsync((Invoice?)null);
+        var result = await VerifiedDelete.RunAsync(Invoice42,
+            () => throw ApiError(HttpStatusCode.NotFound, "{\"detail\":\"Not found.\"}"),
+            () => Task.FromResult(false), CancellationToken.None);
 
-        var result = await new InvoiceTools(mock.Object, CreateConfig()).DeleteInvoice(42, CancellationToken.None);
-
-        Assert.StartsWith("Invoice with ID 42 has been deleted.", result);
-        Assert.Contains("404", result);
+        Assert.StartsWith("Invoice with ID 42 has been deleted. Note:", result);
+        Assert.Contains("HTTP 404", result);
     }
 
-    /// <summary>EC-3: timeout during delete, invoice gone → success with note (no status code available).</summary>
+    /// <summary>The status code is prefixed if the exception has one but the message does not mention it.</summary>
     [Fact]
-    public async Task DeleteInvoice_WhenTimeoutAndInvoiceGone_ReportsSuccessWithNote()
+    public async Task Run_WhenStatusOnlyOnException_PrefixesStatus()
     {
-        var mock = new Mock<IEasyVereinApiClient>();
-        mock.Setup(c => c.DeleteInvoiceAsync(42, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("Zeitüberschreitung: Die easyVerein-API hat nicht rechtzeitig geantwortet."));
-        mock.Setup(c => c.GetInvoiceAsync(42, It.IsAny<CancellationToken>())).ReturnsAsync((Invoice?)null);
+        var result = await VerifiedDelete.RunAsync(Invoice42,
+            () => throw new HttpRequestException("bad gateway", null, HttpStatusCode.BadGateway),
+            () => Task.FromResult(false), CancellationToken.None);
 
-        var result = await new InvoiceTools(mock.Object, CreateConfig()).DeleteInvoice(42, CancellationToken.None);
-
-        Assert.StartsWith("Invoice with ID 42 has been deleted.", result);
-        Assert.Contains("Zeitüberschreitung", result);
+        Assert.Contains("(HTTP 502: HttpRequestException: bad gateway)", result);
     }
 
-    /// <summary>AK-4: delete fails and the invoice still exists → ERROR with status and message.</summary>
+    /// <summary>EC-3: timeout during delete, resource gone → success with note (no status code available).</summary>
     [Fact]
-    public async Task DeleteInvoice_WhenDeleteFailsAndInvoiceStillExists_ReturnsError()
+    public async Task Run_WhenTimeoutAndGone_ReportsSuccessWithNote()
     {
-        var mock = new Mock<IEasyVereinApiClient>();
-        mock.Setup(c => c.DeleteInvoiceAsync(42, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(ApiError(HttpStatusCode.BadRequest, "Invoice is final"));
-        mock.Setup(c => c.GetInvoiceAsync(42, It.IsAny<CancellationToken>())).ReturnsAsync(new Invoice { Id = 42 });
+        var result = await VerifiedDelete.RunAsync(Invoice42,
+            () => throw new InvalidOperationException("Zeitüberschreitung"),
+            () => Task.FromResult(false), CancellationToken.None);
 
-        var result = await new InvoiceTools(mock.Object, CreateConfig()).DeleteInvoice(42, CancellationToken.None);
+        Assert.Equal(
+            "Invoice with ID 42 has been deleted. Note: the API reported an error while deleting " +
+            "(InvalidOperationException: Zeitüberschreitung), but re-reading shows it no longer exists.",
+            result);
+    }
 
-        Assert.StartsWith("ERROR:", result);
-        Assert.Contains("400", result);
-        Assert.Contains("Invoice is final", result);
-        Assert.Contains("still exists", result);
+    /// <summary>AK-4: delete fails and the resource still exists → ERROR with status and message.</summary>
+    [Fact]
+    public async Task Run_WhenDeleteFailsAndStillExists_ReturnsError()
+    {
+        var result = await VerifiedDelete.RunAsync(Invoice42,
+            () => throw ApiError(HttpStatusCode.BadRequest, "Invoice is final"),
+            () => Task.FromResult(true), CancellationToken.None);
+
+        Assert.Equal(
+            "ERROR: Invoice with ID 42 was not deleted and still exists. " +
+            "API error: HttpRequestException: HTTP 400 (BadRequest): Invoice is final",
+            result);
     }
 
     /// <summary>AK-5: delete and re-read both fail → ERROR saying it is unclear whether it was deleted.</summary>
     [Fact]
-    public async Task DeleteInvoice_WhenDeleteAndReadFail_ReturnsUnclearError()
+    public async Task Run_WhenDeleteAndReadFail_ReturnsUnclearError()
     {
-        var mock = new Mock<IEasyVereinApiClient>();
-        mock.Setup(c => c.DeleteInvoiceAsync(42, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(ApiError(HttpStatusCode.BadGateway, "gateway"));
-        mock.Setup(c => c.GetInvoiceAsync(42, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("Netzwerkfehler"));
+        var result = await VerifiedDelete.RunAsync(Invoice42,
+            () => throw ApiError(HttpStatusCode.BadGateway, "gateway"),
+            () => throw new InvalidOperationException("Netzwerkfehler"), CancellationToken.None);
 
-        var result = await new InvoiceTools(mock.Object, CreateConfig()).DeleteInvoice(42, CancellationToken.None);
+        Assert.Equal(
+            "ERROR: It is unclear whether Invoice with ID 42 was deleted. The API reported an error while deleting " +
+            "(HttpRequestException: HTTP 502 (BadGateway): gateway), and re-reading failed as well " +
+            "(InvalidOperationException: Netzwerkfehler).",
+            result);
+    }
 
-        Assert.StartsWith("ERROR:", result);
-        Assert.Contains("unclear whether", result);
-        Assert.Contains("502", result);
-        Assert.Contains("gateway", result);
-        Assert.Contains("Netzwerkfehler", result);
+    /// <summary>A rejected token means nothing was deleted: clear ERROR, no re-read.</summary>
+    /// <param name="status">The HTTP status code of the rejection.</param>
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    public async Task Run_WhenAuthenticationFails_ReturnsNotDeletedWithoutReRead(int status)
+    {
+        var result = await VerifiedDelete.RunAsync(Invoice42, () => throw AuthError(status), NoReRead(), CancellationToken.None);
+
+        Assert.Equal(
+            $"ERROR: Invoice with ID 42 was not deleted. Authentication failed (HTTP {status}). Please check the API token.",
+            result);
+    }
+
+    /// <summary>Non-ASCII digits after "HTTP" in the message neither throw nor count as a status code.</summary>
+    [Fact]
+    public async Task Run_WhenMessageHasNonAsciiDigits_DoesNotThrow()
+    {
+        var result = await VerifiedDelete.RunAsync(Invoice42,
+            () => throw new InvalidOperationException("HTTP ٤٠٤ from proxy"),
+            () => Task.FromResult(true), CancellationToken.None);
+
+        Assert.Equal(
+            "ERROR: Invoice with ID 42 was not deleted and still exists. API error: InvalidOperationException: HTTP ٤٠٤ from proxy",
+            result);
+    }
+
+    /// <summary>Plural targets use plural grammar in every text.</summary>
+    [Fact]
+    public async Task Run_WithPluralTarget_UsesPluralGrammar()
+    {
+        var target = new DeleteTarget("Contact details with ID 7", Plural: true);
+
+        var stillExists = await VerifiedDelete.RunAsync(target,
+            () => throw ApiError(HttpStatusCode.Conflict, "in use"), () => Task.FromResult(true), CancellationToken.None);
+        var unclear = await VerifiedDelete.RunAsync(target,
+            () => throw ApiError(HttpStatusCode.Conflict, "in use"),
+            () => throw new InvalidOperationException("x"), CancellationToken.None);
+
+        Assert.StartsWith("ERROR: Contact details with ID 7 were not deleted and still exist. ", stillExists);
+        Assert.StartsWith("ERROR: It is unclear whether Contact details with ID 7 were deleted. ", unclear);
     }
 
     /// <summary>EC-2: a cancelled delete is passed on; no re-read, no success message.</summary>
     [Fact]
-    public async Task DeleteInvoice_WhenCancelled_RethrowsWithoutReRead()
+    public async Task Run_WhenCancelled_RethrowsWithoutReRead()
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        var mock = new Mock<IEasyVereinApiClient>();
-        mock.Setup(c => c.DeleteInvoiceAsync(42, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new TaskCanceledException());
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => new InvoiceTools(mock.Object, CreateConfig()).DeleteInvoice(42, cts.Token));
-        mock.Verify(c => c.GetInvoiceAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            VerifiedDelete.RunAsync(Invoice42, () => throw new TaskCanceledException(), NoReRead(), cts.Token));
     }
 
     /// <summary>EC-2: cancellation during the re-read is passed on as well.</summary>
     [Fact]
-    public async Task DeleteInvoice_WhenCancelledDuringReRead_Rethrows()
+    public async Task Run_WhenCancelledDuringReRead_Rethrows()
     {
         using var cts = new CancellationTokenSource();
-        var mock = new Mock<IEasyVereinApiClient>();
-        mock.Setup(c => c.DeleteInvoiceAsync(42, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(ApiError(HttpStatusCode.InternalServerError, "boom"));
-        mock.Setup(c => c.GetInvoiceAsync(42, It.IsAny<CancellationToken>()))
-            .Callback(() => cts.Cancel())
-            .ThrowsAsync(new TaskCanceledException());
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => new InvoiceTools(mock.Object, CreateConfig()).DeleteInvoice(42, cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            VerifiedDelete.RunAsync(Invoice42,
+                () => throw ApiError(HttpStatusCode.InternalServerError, "boom"),
+                () => { cts.Cancel(); throw new TaskCanceledException(); },
+                cts.Token));
     }
 
-    // ---------- ContactDetails (AK-6) ----------
-
-    /// <summary>AK-6/AK-1: a successful delete of contact details reports success.</summary>
+    /// <summary>Programming errors are not reported as API errors but passed on.</summary>
     [Fact]
-    public async Task DeleteContactDetails_WhenDeleteSucceeds_ReportsSuccess()
+    public async Task Run_WhenProgrammingError_Rethrows()
+    {
+        await Assert.ThrowsAsync<NullReferenceException>(() =>
+            VerifiedDelete.RunAsync(Invoice42, () => throw new NullReferenceException(), NoReRead(), CancellationToken.None));
+    }
+
+    /// <summary>Missing arguments are rejected.</summary>
+    [Fact]
+    public async Task Run_WithNullArguments_Throws()
+    {
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            VerifiedDelete.RunAsync(null!, () => Task.CompletedTask, () => Task.FromResult(false), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            VerifiedDelete.RunAsync(Invoice42, null!, () => Task.FromResult(false), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            VerifiedDelete.RunAsync(Invoice42, () => Task.CompletedTask, null!, CancellationToken.None));
+    }
+
+    // ---------- Wiring of the tools (AK-1 to AK-6) ----------
+
+    /// <summary>delete_invoice deletes, re-reads the invoice after an error and reports success.</summary>
+    [Fact]
+    public async Task DeleteInvoice_IsWiredToVerifiedDelete()
+    {
+        var mock = new Mock<IEasyVereinApiClient>(MockBehavior.Strict);
+        mock.Setup(c => c.DeleteInvoiceAsync(42, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var tools = new InvoiceTools(mock.Object, CreateConfig());
+
+        Assert.Equal("Invoice with ID 42 has been deleted.", await tools.DeleteInvoice(42, CancellationToken.None));
+
+        mock.Setup(c => c.DeleteInvoiceAsync(42, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(ApiError(HttpStatusCode.BadRequest, "Invoice is final"));
+        mock.Setup(c => c.GetInvoiceAsync(42, It.IsAny<CancellationToken>())).ReturnsAsync(new Invoice { Id = 42 });
+
+        Assert.StartsWith("ERROR: Invoice with ID 42 was not deleted and still exists.",
+            await tools.DeleteInvoice(42, CancellationToken.None));
+        mock.Verify(c => c.GetInvoiceAsync(42, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>delete_contact_details deletes, re-reads the contact details after an error and uses plural texts.</summary>
+    [Fact]
+    public async Task DeleteContactDetails_IsWiredToVerifiedDelete()
     {
         var mock = new Mock<IEasyVereinApiClient>(MockBehavior.Strict);
         mock.Setup(c => c.DeleteContactDetailsAsync(7, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var tools = new ContactDetailsTools(mock.Object);
 
-        var result = await new ContactDetailsTools(mock.Object).DeleteContactDetails(7, CancellationToken.None);
+        Assert.Equal("Contact details with ID 7 have been deleted.", await tools.DeleteContactDetails(7, CancellationToken.None));
 
-        Assert.Equal("Contact details with ID 7 have been deleted.", result);
-    }
-
-    /// <summary>AK-6/AK-3: delete fails, contact details gone → success with note.</summary>
-    [Fact]
-    public async Task DeleteContactDetails_WhenDeleteFailsAndGone_ReportsSuccessWithNote()
-    {
-        var mock = new Mock<IEasyVereinApiClient>();
         mock.Setup(c => c.DeleteContactDetailsAsync(7, It.IsAny<CancellationToken>()))
             .ThrowsAsync(ApiError(HttpStatusCode.InternalServerError, "boom"));
         mock.Setup(c => c.GetContactDetailsAsync(7, It.IsAny<CancellationToken>())).ReturnsAsync((ContactDetails?)null);
 
-        var result = await new ContactDetailsTools(mock.Object).DeleteContactDetails(7, CancellationToken.None);
-
-        Assert.StartsWith("Contact details with ID 7 have been deleted.", result);
-        Assert.Contains("Note:", result);
-        Assert.Contains("500", result);
-        Assert.Contains("boom", result);
-    }
-
-    /// <summary>AK-6/AK-4: delete fails, contact details still exist → ERROR.</summary>
-    [Fact]
-    public async Task DeleteContactDetails_WhenDeleteFailsAndStillExists_ReturnsError()
-    {
-        var mock = new Mock<IEasyVereinApiClient>();
-        mock.Setup(c => c.DeleteContactDetailsAsync(7, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(ApiError(HttpStatusCode.Conflict, "in use"));
-        mock.Setup(c => c.GetContactDetailsAsync(7, It.IsAny<CancellationToken>())).ReturnsAsync(new ContactDetails { Id = 7 });
-
-        var result = await new ContactDetailsTools(mock.Object).DeleteContactDetails(7, CancellationToken.None);
-
-        Assert.StartsWith("ERROR:", result);
-        Assert.Contains("409", result);
-        Assert.Contains("in use", result);
-        Assert.Contains("still exist", result);
-    }
-
-    /// <summary>AK-6/AK-5: delete and re-read fail → ERROR "unclear whether".</summary>
-    [Fact]
-    public async Task DeleteContactDetails_WhenDeleteAndReadFail_ReturnsUnclearError()
-    {
-        var mock = new Mock<IEasyVereinApiClient>();
-        mock.Setup(c => c.DeleteContactDetailsAsync(7, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new UnauthorizedAccessException("Authentifizierung fehlgeschlagen (HTTP 401)."));
-        mock.Setup(c => c.GetContactDetailsAsync(7, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new UnauthorizedAccessException("Authentifizierung fehlgeschlagen (HTTP 401)."));
-
-        var result = await new ContactDetailsTools(mock.Object).DeleteContactDetails(7, CancellationToken.None);
-
-        Assert.StartsWith("ERROR:", result);
-        Assert.Contains("unclear whether", result);
-        Assert.Contains("401", result);
-    }
-
-    /// <summary>AK-6/EC-2: cancelled delete of contact details is passed on.</summary>
-    [Fact]
-    public async Task DeleteContactDetails_WhenCancelled_Rethrows()
-    {
-        using var cts = new CancellationTokenSource();
-        cts.Cancel();
-        var mock = new Mock<IEasyVereinApiClient>();
-        mock.Setup(c => c.DeleteContactDetailsAsync(7, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new OperationCanceledException());
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => new ContactDetailsTools(mock.Object).DeleteContactDetails(7, cts.Token));
-        mock.Verify(c => c.GetContactDetailsAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.StartsWith("Contact details with ID 7 have been deleted. Note:",
+            await tools.DeleteContactDetails(7, CancellationToken.None));
+        mock.Verify(c => c.GetContactDetailsAsync(7, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // ---------- AK-7 ----------
@@ -267,7 +296,7 @@ public class DeleteVerificationTests
         var names = DeleteTools().Select(o => (string)o[0]).ToList();
         Assert.Contains("delete_invoice", names);
         Assert.Contains("delete_contact_details", names);
-        Assert.True(names.Count >= 22, $"Found only {names.Count} delete tools: {string.Join(", ", names)}");
+        Assert.True(names.Count >= MinimumDeleteToolCount, $"Found only {names.Count} delete tools: {string.Join(", ", names)}");
     }
 
     /// <summary>
