@@ -2,7 +2,7 @@
 
 **Status:** Planned
 **Erstellt:** 2026-11-28
-**Issue:** #182
+**Issue:** #185 (Story-Issue: #182)
 
 ## Abhängigkeiten
 - US-0073 (gemergt mit #177): `VerifiedDelete` und `DeleteTarget` gibt es bereits für `delete_invoice` und `delete_contact_details`.
