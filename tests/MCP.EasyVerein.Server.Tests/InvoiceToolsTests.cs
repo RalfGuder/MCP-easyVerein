@@ -21,7 +21,7 @@ public class InvoiceToolsTests
     /// <summary>
     /// Verifies that <c>create_invoice</c> forwards every new parameter
     /// (refNumber, paymentInformation, actualCallStateName, callStateDelayDays,
-    /// accnumber, guid, mode, offerStatus) verbatim onto the <see cref="Invoice"/>
+    /// accnumber, guid, mode, offerStatus) onto the <see cref="Invoice"/>
     /// instance passed to the API client.
     /// </summary>
     [Fact]
@@ -59,9 +59,9 @@ public class InvoiceToolsTests
         Assert.Equal("R-001", captured!.InvoiceNumber);
         Assert.Equal(123.45m, captured.TotalPrice);
         Assert.Equal("Test payment", captured.Description);
-        Assert.Equal("Revenue", captured.Kind);
+        Assert.Equal("revenue", captured.Kind);
         Assert.Equal("REF-42", captured.RefNumber);
-        Assert.Equal("Account", captured.PaymentInformation);
+        Assert.Equal("account", captured.PaymentInformation);
         Assert.Equal("Reminder-1", captured.ActualCallStateName);
         Assert.Equal(14, captured.CallStateDelayDays);
         Assert.Equal(4400, captured.AccountNumber);
