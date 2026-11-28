@@ -1,8 +1,8 @@
 # US-0073: delete_invoice und delete_contact_details – Rückmeldung entspricht dem tatsächlichen Zustand
 
-**Status:** Planned
+**Status:** Approved
 **Erstellt:** 2026-11-28
-**Issue:** #167
+**Issue:** #175 (Bug-Bericht: #167)
 
 ## Abhängigkeiten
 - Keine
@@ -21,13 +21,13 @@
 - Behebung der eigentlichen Ursache im API-Client, falls sie sich ohne Live-Fall nicht reproduzieren lässt
 
 ## Akzeptanzkriterien
-- [ ] AK-1: Angenommen die API antwortet auf DELETE mit 204 ohne Body, wenn `delete_invoice` aufgerufen wird, dann meldet das Tool Erfolg (`Invoice with ID <id> has been deleted.`).
-- [ ] AK-2: Angenommen die API antwortet auf DELETE mit 200 und beliebigem Body (auch leer oder kein JSON), wenn `delete_invoice` aufgerufen wird, dann meldet das Tool Erfolg.
-- [ ] AK-3: Angenommen DELETE schlägt fehl (Fehlerstatus oder Exception) und ein anschließendes Lesen des Belegs ergibt „nicht gefunden“, wenn `delete_invoice` aufgerufen wird, dann meldet das Tool Erfolg und fügt einen Hinweis an, dass die API beim Löschen einen Fehler gemeldet hat, mit Statuscode (falls vorhanden) und Meldung.
-- [ ] AK-4: Angenommen DELETE schlägt fehl und der Beleg ist beim anschließenden Lesen noch vorhanden, wenn `delete_invoice` aufgerufen wird, dann antwortet das Tool mit einer Meldung, die mit `ERROR:` beginnt und Statuscode (falls vorhanden) und Meldung der API nennt.
-- [ ] AK-5: Angenommen DELETE schlägt fehl und auch das anschließende Lesen schlägt fehl, wenn `delete_invoice` aufgerufen wird, dann antwortet das Tool mit `ERROR: …` und sagt ausdrücklich, dass unklar ist, ob der Beleg gelöscht wurde.
-- [ ] AK-6: AK-1 bis AK-5 gelten sinngemäß für `delete_contact_details` (Prüfung über das Lesen der Kontaktdaten).
-- [ ] AK-7: Angenommen alle `delete_*`-Tools werden aufgerufen und der API-Client wirft eine Exception, dann liefert keines die generische MCP-Fehlermeldung, sondern jedes eine Antwort, die mit `ERROR:` beginnt (oder nach AK-3 Erfolg meldet).
+- [x] AK-1: Angenommen die API antwortet auf DELETE mit 204 ohne Body, wenn `delete_invoice` aufgerufen wird, dann meldet das Tool Erfolg (`Invoice with ID <id> has been deleted.`).
+- [x] AK-2: Angenommen die API antwortet auf DELETE mit 200 und beliebigem Body (auch leer oder kein JSON), wenn `delete_invoice` aufgerufen wird, dann meldet das Tool Erfolg.
+- [x] AK-3: Angenommen DELETE schlägt fehl (Fehlerstatus oder Exception) und ein anschließendes Lesen des Belegs ergibt „nicht gefunden“, wenn `delete_invoice` aufgerufen wird, dann meldet das Tool Erfolg und fügt einen Hinweis an, dass die API beim Löschen einen Fehler gemeldet hat, mit Statuscode (falls vorhanden) und Meldung.
+- [x] AK-4: Angenommen DELETE schlägt fehl und der Beleg ist beim anschließenden Lesen noch vorhanden, wenn `delete_invoice` aufgerufen wird, dann antwortet das Tool mit einer Meldung, die mit `ERROR:` beginnt und Statuscode (falls vorhanden) und Meldung der API nennt.
+- [x] AK-5: Angenommen DELETE schlägt fehl und auch das anschließende Lesen schlägt fehl, wenn `delete_invoice` aufgerufen wird, dann antwortet das Tool mit `ERROR: …` und sagt ausdrücklich, dass unklar ist, ob der Beleg gelöscht wurde.
+- [x] AK-6: AK-1 bis AK-5 gelten sinngemäß für `delete_contact_details` (Prüfung über das Lesen der Kontaktdaten).
+- [x] AK-7: Angenommen alle `delete_*`-Tools werden aufgerufen und der API-Client wirft eine Exception, dann liefert keines die generische MCP-Fehlermeldung, sondern jedes eine Antwort, die mit `ERROR:` beginnt (oder nach AK-3 Erfolg meldet).
 
 ## Edge Cases
 - EC-1: DELETE liefert 404 (Beleg existierte nicht oder war schon gelöscht) → Prüfung ergibt „nicht gefunden“ → Erfolg mit Hinweis nach AK-3; der Hinweis nennt 404.
