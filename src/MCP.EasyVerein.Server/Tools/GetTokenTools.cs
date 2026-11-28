@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.RegularExpressions;
 using MCP.EasyVerein.Domain.Interfaces;
 using ModelContextProtocol.Server;
 
@@ -9,7 +10,7 @@ namespace MCP.EasyVerein.Server.Tools;
 /// only returned masked; the password is redacted from every message.
 /// </summary>
 [McpServerToolType]
-public sealed class GetTokenTools(IEasyVereinApiClient client)
+public sealed partial class GetTokenTools(IEasyVereinApiClient client)
 {
     /// <summary>Number of leading and trailing token characters that stay visible in the masked form.</summary>
     private const int VisibleChars = 4;
@@ -19,6 +20,30 @@ public sealed class GetTokenTools(IEasyVereinApiClient client)
 
     /// <summary>Placeholder that replaces the password in error messages.</summary>
     private const string Redacted = "***";
+
+    /// <summary>Field names whose values are treated as secrets in an error body.</summary>
+    private const string SecretFieldNames =
+        @"[A-Za-z_\-]*(?:token|key|secret|password|passwort|jwt)|access|refresh|session|credentials?";
+
+    /// <summary>
+    /// Matches a JSON field with a secret name, e.g. <c>"token":"abc"</c>; the value may be cut off by truncation.
+    /// </summary>
+    /// <returns>The regular expression.</returns>
+    [GeneratedRegex(@"(""(?:" + SecretFieldNames + @")""\s*:\s*)""(?:[^""\\…]|\\.)*""?",
+        RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 100)]
+    private static partial Regex SecretJsonField();
+
+    /// <summary>Matches a form or query field with a secret name, e.g. <c>token=abc</c>.</summary>
+    /// <returns>The regular expression.</returns>
+    [GeneratedRegex(@"\b((?:" + SecretFieldNames + @")=)[^&\s""',;…]+",
+        RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 100)]
+    private static partial Regex SecretFormField();
+
+    /// <summary>Matches an authorization value, e.g. <c>Bearer abc</c> or <c>Authorization: Token abc</c>.</summary>
+    /// <returns>The regular expression.</returns>
+    [GeneratedRegex(@"\b(Bearer\s+|Authorization:\s*(?:Token|Bearer|Basic)?\s*)[^\s""',;…]+",
+        RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 100)]
+    private static partial Regex SecretAuthorization();
 
     /// <summary>Logs in with user credentials and reports whether a token was issued (masked).</summary>
     [McpServerTool(Name = "get_token"), Description(
@@ -63,8 +88,8 @@ public sealed class GetTokenTools(IEasyVereinApiClient client)
             : new string('*', token.Length);
 
     /// <summary>
-    /// Removes the password from an error response, also from the inner message (EC-7). The token is
-    /// never part of an error, because it only exists in a successful response.
+    /// Removes the password and every token-like value from an error response, also from the inner
+    /// message (EC-7): the API may echo secrets in its error body, e.g. <c>{"token":"…"}</c>.
     /// </summary>
     /// <param name="message">The error response.</param>
     /// <param name="secrets">The values to remove; <c>null</c> or empty values are ignored.</param>
@@ -73,7 +98,16 @@ public sealed class GetTokenTools(IEasyVereinApiClient client)
     {
         foreach (var secret in secrets.Where(s => !string.IsNullOrEmpty(s)).OrderByDescending(s => s!.Length))
             message = message.Replace(secret!, Redacted, StringComparison.Ordinal);
-        return message;
+        try
+        {
+            message = SecretJsonField().Replace(message, $"$1\"{Redacted}\"");
+            message = SecretFormField().Replace(message, $"$1{Redacted}");
+            return SecretAuthorization().Replace(message, $"$1{Redacted}");
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return "ERROR: Could not log in to easyVerein. API error: (details hidden because they may contain secrets)";
+        }
     }
 
     /// <summary>

@@ -42,3 +42,9 @@
 
 ## Offen / nicht geprüft
 - Live-Verhalten von easyVerein (GET auf Papierkorb-Einträge je Ressource, DELETE auf Papierkorb-Eintrag) – laut Spec nach dem Merge live prüfen.
+
+## Nachtrag Runde 2 (Rückgabe aus der Abnahme)
+
+- **Befund S-29 / EC-7 behoben:** `get_token` entfernt im Fehlerfall neben dem Passwort auch token-artige Werte aus API-Meldung und innerer Meldung: JSON-Felder (`token`, `key`, `api_key`, `access`, `refresh`, `secret`, `password`, `session`, … – Groß-/Kleinschreibung egal), Formularfelder (`token=…`) und `Authorization`/`Bearer`-Werte. Auch ein durch die Kürzung abgeschnittener Wert wird entfernt.
+- Neue Tests: 8 Varianten von Fehler-Bodys (u. a. genau `{"password":"Geheim-123!","token":"abc123secret"}`), nicht-geheime Felder bleiben lesbar, Token an der Kürzungsgrenze.
+- Gesamt: 1246 Tests grün.

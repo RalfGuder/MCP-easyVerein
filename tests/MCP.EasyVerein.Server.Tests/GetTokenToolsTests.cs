@@ -131,6 +131,24 @@ public class GetTokenToolsTests
     }
 
     /// <summary>
+    /// Verifies that a token cut off by the truncation of a long error body is redacted as well.
+    /// </summary>
+    [Fact]
+    public async Task GetToken_OnException_RedactsTokenCutByTruncation()
+    {
+        var body = new string('x', 462) + "{\"token\":\"abc123secretabc123secretabc123secret\"}";
+        var mock = new Mock<IEasyVereinApiClient>();
+        mock.Setup(c => c.GetTokenAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException($"HTTP 400 (Bad Request): {body}"));
+
+        var tools = new GetTokenTools(mock.Object);
+
+        var result = await tools.GetToken("abnahme", "pw-xyz", null, CancellationToken.None);
+
+        Assert.DoesNotContain("abc1", result);
+    }
+
+    /// <summary>
     /// Verifies that non-secret fields of an error body stay readable after redaction.
     /// </summary>
     [Fact]
