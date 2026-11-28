@@ -32,9 +32,9 @@ public sealed class FeatureRequestTools(IEasyVereinApiClient client)
             var requests = await client.ListFeatureRequestsAsync(idIn, status, category, authorIsme, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(requests);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("feature requests"), ex);
         }
     }
 
@@ -51,9 +51,9 @@ public sealed class FeatureRequestTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(request)
                 : $"Feature request with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Feature request", id), ex);
         }
     }
 
@@ -77,9 +77,9 @@ public sealed class FeatureRequestTools(IEasyVereinApiClient client)
             var created = await client.CreateFeatureRequestAsync(request, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("feature request"), ex);
         }
     }
 
@@ -98,9 +98,9 @@ public sealed class FeatureRequestTools(IEasyVereinApiClient client)
             var direction = inFavor ? "in favor of" : "against";
             return $"Voted {direction} feature request {id}. API response: {response}";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format($"Could not vote for Feature request with ID {id}.", ex);
         }
     }
 }

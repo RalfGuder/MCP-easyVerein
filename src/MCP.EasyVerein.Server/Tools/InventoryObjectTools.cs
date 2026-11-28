@@ -42,9 +42,9 @@ public sealed class InventoryObjectTools(IEasyVereinApiClient client)
                 inventoryObjectGroups, inventoryObjectGroupsNot, lendingState, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(items);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("inventory objects"), ex);
         }
     }
 
@@ -61,9 +61,9 @@ public sealed class InventoryObjectTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(item)
                 : $"Inventory object with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Inventory object", id), ex);
         }
     }
 
@@ -118,9 +118,9 @@ public sealed class InventoryObjectTools(IEasyVereinApiClient client)
             var persisted = await client.GetInventoryObjectAsync(created.Id, ct) ?? created;
             return ToolJson.Serialize(persisted);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("inventory object"), ex);
         }
     }
 
@@ -164,28 +164,22 @@ public sealed class InventoryObjectTools(IEasyVereinApiClient client)
             var updated = await client.UpdateInventoryObjectAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Inventory object", id), ex);
         }
     }
 
     /// <summary>Deletes an inventory object by its unique identifier (moves it to the wastebasket).</summary>
     [McpServerTool(Name = "delete_inventory_object"), Description("Delete an inventory object (moves it to the easyVerein wastebasket). Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteInventoryObject(
+    public Task<string> DeleteInventoryObject(
         [Description("The ID of the inventory object to delete")] long id,
-        CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteInventoryObjectAsync(id, ct);
-            return $"Inventory object with ID {id} has been moved to the wastebasket.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+        CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Inventory object with ID {id}", Success: $"Inventory object with ID {id} has been moved to the wastebasket."),
+            () => client.DeleteInventoryObjectAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetInventoryObjectAsync(id, ct), x => x.DeletedBy),
+            ct);
 
     /// <summary>Checks the length limits of the name, article number and location name.</summary>
     /// <returns>An error message, or <c>null</c> if all values are within the limits.</returns>

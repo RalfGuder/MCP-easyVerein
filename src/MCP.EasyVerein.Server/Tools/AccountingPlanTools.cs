@@ -35,9 +35,9 @@ public sealed class AccountingPlanTools(IEasyVereinApiClient client, EasyVereinC
             var plans = await client.ListAccountingPlansAsync(ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(plans);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("accounting plans"), ex);
         }
     }
 
@@ -55,9 +55,9 @@ public sealed class AccountingPlanTools(IEasyVereinApiClient client, EasyVereinC
             var plan = await client.GetAccountingPlanAsync(id, ct);
             return plan != null ? ToolJson.Serialize(plan) : $"Accounting plan with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Accounting plan", id), ex);
         }
     }
 
@@ -108,9 +108,9 @@ public sealed class AccountingPlanTools(IEasyVereinApiClient client, EasyVereinC
             var updated = await client.GetAccountingPlanAsync(id, ct);
             return updated != null ? ToolJson.Serialize(updated) : $"Accounting plan with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Accounting plan", id), ex);
         }
     }
 }

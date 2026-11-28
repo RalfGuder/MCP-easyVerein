@@ -38,9 +38,9 @@ public sealed class ContactDetailsTools(IEasyVereinApiClient client)
             var contacts = await client.ListContactDetailsAsync(id, firstName, familyName, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(contacts);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("contact details"), ex);
         }
     }
 
@@ -53,10 +53,17 @@ public sealed class ContactDetailsTools(IEasyVereinApiClient client)
     [McpServerTool, Description("Retrieve contact details by ID")]
     public async Task<string> GetContactDetails(long id, CancellationToken ct)
     {
-        var contact = await client.GetContactDetailsAsync(id, ct);
-        return contact != null
-            ? ToolJson.Serialize(contact)
-            : $"Contact details with ID {id} not found.";
+        try
+        {
+            var contact = await client.GetContactDetailsAsync(id, ct);
+            return contact != null
+                ? ToolJson.Serialize(contact)
+                : ToolError.NotFound("Contact details", id);
+        }
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
+        {
+            return ToolError.Format(ToolError.Load("Contact details", id), ex);
+        }
     }
 
     /// <summary>
@@ -71,14 +78,21 @@ public sealed class ContactDetailsTools(IEasyVereinApiClient client)
     public async Task<string> CreateContactDetails(
         string firstName, string familyName, string? privateEmail, CancellationToken ct)
     {
-        var contact = new ContactDetails
+        try
         {
-            FirstName = firstName,
-            FamilyName = familyName,
-            PrivateEmail = privateEmail
-        };
-        var created = await client.CreateContactDetailsAsync(contact, ct);
-        return ToolJson.Serialize(created);
+            var contact = new ContactDetails
+            {
+                FirstName = firstName,
+                FamilyName = familyName,
+                PrivateEmail = privateEmail
+            };
+            var created = await client.CreateContactDetailsAsync(contact, ct);
+            return ToolJson.Serialize(created);
+        }
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
+        {
+            return ToolError.Format(ToolError.Create("contact details"), ex);
+        }
     }
 
     /// <summary>
@@ -96,7 +110,7 @@ public sealed class ContactDetailsTools(IEasyVereinApiClient client)
         VerifiedDelete.RunAsync(
             new DeleteTarget($"Contact details with ID {id}", Plural: true),
             () => client.DeleteContactDetailsAsync(id, ct),
-            async () => await client.GetContactDetailsAsync(id, ct) is not null,
+            async () => VerifiedDelete.StateOf(await client.GetContactDetailsAsync(id, ct)),
             ct);
 
     /// <summary>
@@ -115,9 +129,9 @@ public sealed class ContactDetailsTools(IEasyVereinApiClient client)
             var updated = await client.UpdateContactDetailsAsync(id, contactDetails, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Contact details", id), ex);
         }
     }
 }

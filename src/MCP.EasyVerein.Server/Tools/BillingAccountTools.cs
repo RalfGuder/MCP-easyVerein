@@ -38,9 +38,9 @@ public sealed class BillingAccountTools(IEasyVereinApiClient client)
                 ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(accounts);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("billing accounts"), ex);
         }
     }
 
@@ -57,9 +57,9 @@ public sealed class BillingAccountTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(account)
                 : $"Billing account with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Billing account", id), ex);
         }
     }
 
@@ -82,9 +82,9 @@ public sealed class BillingAccountTools(IEasyVereinApiClient client)
             var created = await client.CreateBillingAccountAsync(account, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("billing account"), ex);
         }
     }
 
@@ -109,28 +109,22 @@ public sealed class BillingAccountTools(IEasyVereinApiClient client)
             var updated = await client.UpdateBillingAccountAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Billing account", id), ex);
         }
     }
 
     /// <summary>Deletes a billing account by its unique identifier.</summary>
     [McpServerTool(Name = "delete_billing_account"), Description("Delete a billing account. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteBillingAccount(
+    public Task<string> DeleteBillingAccount(
         [Description("The ID of the billing account to delete")] long id,
-        CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteBillingAccountAsync(id, ct);
-            return $"Billing account with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+        CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Billing account with ID {id}"),
+            () => client.DeleteBillingAccountAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetBillingAccountAsync(id, ct)),
+            ct);
 
     /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
     private static bool HasValue(string? value) =>

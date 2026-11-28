@@ -31,9 +31,9 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
             var invoices = await client.GetInvoicesAsync(ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(invoices);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"{ErrorPrefix}{ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("invoices"), ex);
         }
     }
 
@@ -46,10 +46,17 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
     [McpServerTool(Name = "get_invoice"), Description("Retrieve an invoice by its ID")]
     public async Task<string> GetInvoice(long id, CancellationToken ct)
     {
-        var invoice = await client.GetInvoiceAsync(id, ct);
-        return invoice != null
-            ? ToolJson.Serialize(invoice)
-            : $"Invoice with ID {id} not found.";
+        try
+        {
+            var invoice = await client.GetInvoiceAsync(id, ct);
+            return invoice != null
+                ? ToolJson.Serialize(invoice)
+                : ToolError.NotFound("Invoice", id);
+        }
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
+        {
+            return ToolError.Format(ToolError.Load("Invoice", id), ex);
+        }
     }
 
     /// <summary>
@@ -128,9 +135,9 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
             var created = await client.CreateInvoiceAsync(invoice, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"{ErrorPrefix}{ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("invoice"), ex);
         }
 
     }
@@ -192,9 +199,9 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
 
             return $"{json}{await CheckSettlementAsync(id, ct)}";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"{ErrorPrefix}{ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Invoice", id), ex);
         }
     }
 
@@ -337,9 +344,9 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
 
             return ToolJson.Serialize(finalized);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"{ErrorPrefix}{ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format($"Could not create receipt for booking {bookingId}.", ex);
         }
     }
 
@@ -358,7 +365,7 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
         VerifiedDelete.RunAsync(
             new DeleteTarget($"Invoice with ID {id}"),
             () => client.DeleteInvoiceAsync(id, ct),
-            async () => await client.GetInvoiceAsync(id, ct) is not null,
+            async () => VerifiedDelete.StateOf(await client.GetInvoiceAsync(id, ct), x => x.DeletedBy),
             ct);
 
     /// <summary>The format of the receipt date sent to the API and accepted from the caller.</summary>

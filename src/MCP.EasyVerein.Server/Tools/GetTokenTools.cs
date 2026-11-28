@@ -50,10 +50,9 @@ public sealed class GetTokenTools(IEasyVereinApiClient client)
 
             return "ERROR: The API returned neither a token nor a two-factor challenge.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            var message = $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-            return message.Replace(password, Redacted, StringComparison.Ordinal);
+            return Redact(ToolError.Format("Could not log in to easyVerein.", ex), password);
         }
     }
 
@@ -63,7 +62,25 @@ public sealed class GetTokenTools(IEasyVereinApiClient client)
             ? $"{token[..VisibleChars]}…{token[^VisibleChars..]}"
             : new string('*', token.Length);
 
-    /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
+    /// <summary>
+    /// Removes the password from an error response, also from the inner message (EC-7). The token is
+    /// never part of an error, because it only exists in a successful response.
+    /// </summary>
+    /// <param name="message">The error response.</param>
+    /// <param name="secrets">The values to remove; <c>null</c> or empty values are ignored.</param>
+    /// <returns>The error response with each secret replaced by <c>***</c>.</returns>
+    private static string Redact(string message, params string?[] secrets)
+    {
+        foreach (var secret in secrets.Where(s => !string.IsNullOrEmpty(s)).OrderByDescending(s => s!.Length))
+            message = message.Replace(secret!, Redacted, StringComparison.Ordinal);
+        return message;
+    }
+
+    /// <summary>
+    /// Checks whether a string parameter carries a value (not <c>null</c>, empty or the literal <c>null</c>).
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns><c>true</c> if the value is set.</returns>
     private static bool HasValue(string? value) =>
         !string.IsNullOrEmpty(value) && !value.Equals("null", StringComparison.OrdinalIgnoreCase);
 }

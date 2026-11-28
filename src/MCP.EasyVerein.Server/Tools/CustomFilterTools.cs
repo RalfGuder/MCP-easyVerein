@@ -43,9 +43,9 @@ public sealed class CustomFilterTools(IEasyVereinApiClient client)
             var filters = await client.ListCustomFiltersAsync(idIn, name, model, modelIn, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(filters);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("custom filters"), ex);
         }
     }
 
@@ -62,9 +62,9 @@ public sealed class CustomFilterTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(filter)
                 : $"Custom filter with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Custom filter", id), ex);
         }
     }
 
@@ -82,9 +82,9 @@ public sealed class CustomFilterTools(IEasyVereinApiClient client)
             var created = await client.CreateCustomFilterAsync(filter, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("custom filter"), ex);
         }
     }
 
@@ -121,28 +121,22 @@ public sealed class CustomFilterTools(IEasyVereinApiClient client)
             var updated = await client.UpdateCustomFilterAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Custom filter", id), ex);
         }
     }
 
     /// <summary>Deletes a custom filter by its unique identifier.</summary>
     [McpServerTool(Name = "delete_custom_filter"), Description("Delete a saved custom filter permanently. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteCustomFilter(
+    public Task<string> DeleteCustomFilter(
         [Description("The ID of the custom filter to delete")] long id,
-        CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteCustomFilterAsync(id, ct);
-            return $"Custom filter with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+        CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Custom filter with ID {id}"),
+            () => client.DeleteCustomFilterAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetCustomFilterAsync(id, ct)),
+            ct);
 
     /// <summary>Parses the rules JSON text into a detached JSON object element.</summary>
     /// <exception cref="ArgumentException">Thrown when the text is not a JSON object.</exception>

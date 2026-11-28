@@ -41,9 +41,9 @@ public sealed class BookingTools(IEasyVereinApiClient client, EasyVereinConfigur
             var bookings = await client.ListBookingsAsync(idIn, date, dateGt, dateLt, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(bookings);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("bookings"), ex);
         }
     }
 
@@ -64,9 +64,9 @@ public sealed class BookingTools(IEasyVereinApiClient client, EasyVereinConfigur
                 ? ToolJson.Serialize(booking)
                 : $"Booking with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Booking", id), ex);
         }
     }
 
@@ -111,9 +111,9 @@ public sealed class BookingTools(IEasyVereinApiClient client, EasyVereinConfigur
             };
             created = await client.CreateBookingAsync(booking, ct);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("booking"), ex);
         }
 
         var assignments = BuildAssignmentPatch(bookingProjectId, billingAccountId, sphere, bankAccountId);
@@ -125,10 +125,11 @@ public sealed class BookingTools(IEasyVereinApiClient client, EasyVereinConfigur
             var updated = await client.UpdateBookingAsync(created.Id, assignments, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: Booking {created.Id} was created, but assigning account/sphere/project failed. " +
-                   $"Complete it with update_booking or delete it. {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(
+                $"Booking {created.Id} was created, but assigning account/sphere/project failed. " +
+                "Complete it with update_booking or delete it.", ex);
         }
     }
 
@@ -192,9 +193,9 @@ public sealed class BookingTools(IEasyVereinApiClient client, EasyVereinConfigur
             var updated = await client.UpdateBookingAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Booking", id), ex);
         }
     }
 
@@ -205,17 +206,11 @@ public sealed class BookingTools(IEasyVereinApiClient client, EasyVereinConfigur
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A confirmation message, or an error message.</returns>
     [McpServerTool(Name = "delete_booking"), Description("Delete a booking. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteBooking(
-        [Description("The ID of the booking")] long id, CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteBookingAsync(id, ct);
-            return $"Booking with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+    public Task<string> DeleteBooking(
+        [Description("The ID of the booking")] long id, CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Booking with ID {id}"),
+            () => client.DeleteBookingAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetBookingAsync(id, ct), x => x.DeletedBy),
+            ct);
 }

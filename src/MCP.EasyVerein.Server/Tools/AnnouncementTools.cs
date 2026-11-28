@@ -32,9 +32,9 @@ public sealed class AnnouncementTools(IEasyVereinApiClient client)
             var announcements = await client.ListAnnouncementsAsync(ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(announcements);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("announcements"), ex);
         }
     }
 
@@ -56,9 +56,9 @@ public sealed class AnnouncementTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(announcement)
                 : $"Announcement with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Announcement", id), ex);
         }
     }
 
@@ -108,9 +108,9 @@ public sealed class AnnouncementTools(IEasyVereinApiClient client)
             var created = await client.CreateAnnouncementAsync(announcement, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("announcement"), ex);
         }
     }
 
@@ -163,9 +163,9 @@ public sealed class AnnouncementTools(IEasyVereinApiClient client)
             var updated = await client.UpdateAnnouncementAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Announcement", id), ex);
         }
     }
 
@@ -176,20 +176,14 @@ public sealed class AnnouncementTools(IEasyVereinApiClient client)
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A confirmation message, or an error message.</returns>
     [McpServerTool(Name = "delete_announcement"), Description("Delete an announcement. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteAnnouncement(
+    public Task<string> DeleteAnnouncement(
         [Description("The ID of the announcement to delete")] long id,
-        CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteAnnouncementAsync(id, ct);
-            return $"Announcement with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+        CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Announcement with ID {id}"),
+            () => client.DeleteAnnouncementAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetAnnouncementAsync(id, ct)),
+            ct);
 
     /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
     private static bool HasValue(string? value) =>

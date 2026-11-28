@@ -39,9 +39,9 @@ public sealed class CustomFieldTools(IEasyVereinApiClient client)
                 memberShow, deleted, collection, collectionIsnull, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(fields);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("custom fields"), ex);
         }
     }
 
@@ -58,9 +58,9 @@ public sealed class CustomFieldTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(field)
                 : $"Custom field with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Custom field", id), ex);
         }
     }
 
@@ -101,9 +101,9 @@ public sealed class CustomFieldTools(IEasyVereinApiClient client)
             var created = await client.CreateCustomFieldAsync(field, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("custom field"), ex);
         }
     }
 
@@ -146,28 +146,22 @@ public sealed class CustomFieldTools(IEasyVereinApiClient client)
             var updated = await client.UpdateCustomFieldAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Custom field", id), ex);
         }
     }
 
     /// <summary>Deletes a custom field by its unique identifier.</summary>
     [McpServerTool(Name = "delete_custom_field"), Description("Delete a custom field. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteCustomField(
+    public Task<string> DeleteCustomField(
         [Description("The ID of the custom field to delete")] long id,
-        CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteCustomFieldAsync(id, ct);
-            return $"Custom field with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+        CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Custom field with ID {id}"),
+            () => client.DeleteCustomFieldAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetCustomFieldAsync(id, ct)),
+            ct);
 
     /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
     private static bool HasValue(string? value) =>

@@ -33,9 +33,9 @@ public sealed class BookingProjectTools(IEasyVereinApiClient client)
                 name, @short, completed, idIn, budgetGt, budgetLt, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(projects);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("booking projects"), ex);
         }
     }
 
@@ -52,9 +52,9 @@ public sealed class BookingProjectTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(project)
                 : $"Booking project with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Booking project", id), ex);
         }
     }
 
@@ -87,9 +87,9 @@ public sealed class BookingProjectTools(IEasyVereinApiClient client)
             var created = await client.CreateBookingProjectAsync(project, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("booking project"), ex);
         }
     }
 
@@ -118,28 +118,22 @@ public sealed class BookingProjectTools(IEasyVereinApiClient client)
             var updated = await client.UpdateBookingProjectAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Booking project", id), ex);
         }
     }
 
     /// <summary>Deletes a booking project by its unique identifier.</summary>
     [McpServerTool(Name = "delete_booking_project"), Description("Delete a booking project. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteBookingProject(
+    public Task<string> DeleteBookingProject(
         [Description("The ID of the booking project to delete")] long id,
-        CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteBookingProjectAsync(id, ct);
-            return $"Booking project with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+        CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Booking project with ID {id}"),
+            () => client.DeleteBookingProjectAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetBookingProjectAsync(id, ct)),
+            ct);
 
     /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
     private static bool HasValue(string? value) =>
