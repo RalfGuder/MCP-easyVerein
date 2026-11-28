@@ -3,7 +3,7 @@
 > Übersicht der Features, die über die Software Factory gebaut werden. `/write-spec` legt die Specs an, die Factory pflegt den Status. Ältere User Stories (US-0001 bis US-0065) liegen nur unter `easyVerein_Vault/001 User Stories/`.
 > IDs folgen der User-Story-Nummerierung des Projekts (`US-XXXX`), damit Issue, Vault-Story und Factory-Ordner dieselbe Nummer tragen.
 
-Nächste freie ID: US-0076
+Nächste freie ID: US-0077
 
 | ID | Feature | Status | Ordner |
 |----|---------|--------|--------|
@@ -17,5 +17,6 @@ Nächste freie ID: US-0076
 | US-0073 | delete_invoice/delete_contact_details – Rückmeldung entspricht dem Zustand | Approved | features/US-0073-delete-fehlerbehandlung/ |
 | US-0074 | create_invoice/update_invoice – Rechnungs- und Leistungsdatum setzen | Planned | features/US-0074-invoice-datum/ |
 | US-0075 | Beleg-PDF per API hochladen | Roadmap | – |
+| US-0076 | Alle Tools – VerifiedDelete für delete_* und einheitliches Fehlerformat | Planned | – |
 
 **Status:** Roadmap (Idee, noch keine Spec) → Planned (Spec fertig) → Architected → In Progress → In Review → Approved (QA bestanden)
