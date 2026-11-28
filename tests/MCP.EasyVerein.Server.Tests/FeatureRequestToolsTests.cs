@@ -82,7 +82,7 @@ public class FeatureRequestToolsTests
 
         var result = await tools.VoteFeatureRequest(7, true, CancellationToken.None);
 
-        Assert.StartsWith("ERROR: HttpRequestException", result);
+        Assert.Equal("ERROR: Could not vote for Feature request with ID 7. API error: HttpRequestException: HTTP 400", result);
     }
 
     /// <summary>

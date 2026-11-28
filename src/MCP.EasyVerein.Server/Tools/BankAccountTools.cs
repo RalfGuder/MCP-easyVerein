@@ -33,9 +33,9 @@ public sealed class BankAccountTools(IEasyVereinApiClient client)
                 name, iban, bic, accountHolder, bankName, idIn, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(accounts);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("bank accounts"), ex);
         }
     }
 
@@ -52,9 +52,9 @@ public sealed class BankAccountTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(account)
                 : $"Bank account with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Bank account", id), ex);
         }
     }
 
@@ -96,9 +96,9 @@ public sealed class BankAccountTools(IEasyVereinApiClient client)
             var created = await client.CreateBankAccountAsync(account, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("bank account"), ex);
         }
     }
 
@@ -142,28 +142,22 @@ public sealed class BankAccountTools(IEasyVereinApiClient client)
             var updated = await client.UpdateBankAccountAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Bank account", id), ex);
         }
     }
 
     /// <summary>Deletes a bank account by its unique identifier.</summary>
     [McpServerTool(Name = "delete_bank_account"), Description("Delete a bank account. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteBankAccount(
+    public Task<string> DeleteBankAccount(
         [Description("The ID of the bank account to delete")] long id,
-        CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteBankAccountAsync(id, ct);
-            return $"Bank account with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+        CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Bank account with ID {id}"),
+            () => client.DeleteBankAccountAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetBankAccountAsync(id, ct)),
+            ct);
 
     /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
     private static bool HasValue(string? value) =>

@@ -32,9 +32,9 @@ public sealed class ContactDetailsGroupTools(IEasyVereinApiClient client)
                 name, color, @short, deleted, idIn, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(groups);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("contact-details groups"), ex);
         }
     }
 
@@ -51,9 +51,9 @@ public sealed class ContactDetailsGroupTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(group)
                 : $"Contact-details group with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Contact-details group", id), ex);
         }
     }
 
@@ -76,9 +76,9 @@ public sealed class ContactDetailsGroupTools(IEasyVereinApiClient client)
             var created = await client.CreateContactDetailsGroupAsync(group, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("contact-details group"), ex);
         }
     }
 
@@ -103,28 +103,22 @@ public sealed class ContactDetailsGroupTools(IEasyVereinApiClient client)
             var updated = await client.UpdateContactDetailsGroupAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Contact-details group", id), ex);
         }
     }
 
     /// <summary>Deletes a contact-details group by its unique identifier.</summary>
     [McpServerTool(Name = "delete_contact_details_group"), Description("Delete a contact-details group. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteContactDetailsGroup(
+    public Task<string> DeleteContactDetailsGroup(
         [Description("The ID of the contact-details group to delete")] long id,
-        CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteContactDetailsGroupAsync(id, ct);
-            return $"Contact-details group with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+        CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Contact-details group with ID {id}"),
+            () => client.DeleteContactDetailsGroupAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetContactDetailsGroupAsync(id, ct)),
+            ct);
 
     /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
     private static bool HasValue(string? value) =>

@@ -10,7 +10,7 @@ using Moq;
 namespace MCP.EasyVerein.Server.Tests;
 
 /// <summary>
-/// Tests for US-0073: <c>delete_invoice</c> and <c>delete_contact_details</c> report the actual state
+/// Tests for US-0073/US-0076: every <c>delete_*</c> tool reports the actual state
 /// after a failed delete, and no <c>delete_*</c> tool surfaces the generic MCP error.
 /// The decision logic is tested once against <see cref="VerifiedDelete"/>; the tool tests only check the wiring.
 /// </summary>
@@ -48,7 +48,7 @@ public class DeleteVerificationTests
 
     /// <summary>Returns a re-read that must not be called.</summary>
     /// <returns>A delegate that fails the test when invoked.</returns>
-    private static Func<Task<bool>> NoReRead() =>
+    private static Func<Task<DeleteState>> NoReRead() =>
         () => throw new Xunit.Sdk.XunitException("The resource must not be re-read.");
 
     // ---------- VerifiedDelete ----------
@@ -68,7 +68,7 @@ public class DeleteVerificationTests
     {
         var result = await VerifiedDelete.RunAsync(Invoice42,
             () => throw ApiError(HttpStatusCode.InternalServerError, "boom"),
-            () => Task.FromResult(false), CancellationToken.None);
+            () => Task.FromResult(DeleteState.NotFound), CancellationToken.None);
 
         Assert.Equal(
             "Invoice with ID 42 has been deleted. Note: the API reported an error while deleting " +
@@ -76,16 +76,15 @@ public class DeleteVerificationTests
             result);
     }
 
-    /// <summary>EC-1: delete answers 404 and the resource is gone → success, note names HTTP 404.</summary>
+    /// <summary>US-0076 AK-6: delete answers 404 and the resource is not found → "does not exist", no ERROR.</summary>
     [Fact]
-    public async Task Run_WhenDeleteReturns404AndGone_ReportsSuccessWith404()
+    public async Task Run_WhenDeleteReturns404AndNotFound_ReportsDoesNotExist()
     {
         var result = await VerifiedDelete.RunAsync(Invoice42,
             () => throw ApiError(HttpStatusCode.NotFound, "{\"detail\":\"Not found.\"}"),
-            () => Task.FromResult(false), CancellationToken.None);
+            () => Task.FromResult(DeleteState.NotFound), CancellationToken.None);
 
-        Assert.StartsWith("Invoice with ID 42 has been deleted. Note:", result);
-        Assert.Contains("HTTP 404", result);
+        Assert.Equal("Invoice with ID 42 does not exist (nothing to delete).", result);
     }
 
     /// <summary>The status code is prefixed if the exception has one but the message does not mention it.</summary>
@@ -94,7 +93,7 @@ public class DeleteVerificationTests
     {
         var result = await VerifiedDelete.RunAsync(Invoice42,
             () => throw new HttpRequestException("bad gateway", null, HttpStatusCode.BadGateway),
-            () => Task.FromResult(false), CancellationToken.None);
+            () => Task.FromResult(DeleteState.NotFound), CancellationToken.None);
 
         Assert.Contains("(HTTP 502: HttpRequestException: bad gateway)", result);
     }
@@ -105,7 +104,7 @@ public class DeleteVerificationTests
     {
         var result = await VerifiedDelete.RunAsync(Invoice42,
             () => throw new InvalidOperationException("Zeitüberschreitung"),
-            () => Task.FromResult(false), CancellationToken.None);
+            () => Task.FromResult(DeleteState.NotFound), CancellationToken.None);
 
         Assert.Equal(
             "Invoice with ID 42 has been deleted. Note: the API reported an error while deleting " +
@@ -119,7 +118,7 @@ public class DeleteVerificationTests
     {
         var result = await VerifiedDelete.RunAsync(Invoice42,
             () => throw ApiError(HttpStatusCode.BadRequest, "Invoice is final"),
-            () => Task.FromResult(true), CancellationToken.None);
+            () => Task.FromResult(DeleteState.Exists), CancellationToken.None);
 
         Assert.Equal(
             "ERROR: Invoice with ID 42 was not deleted and still exists. " +
@@ -162,7 +161,7 @@ public class DeleteVerificationTests
     {
         var result = await VerifiedDelete.RunAsync(Invoice42,
             () => throw new InvalidOperationException("HTTP ٤٠٤ from proxy"),
-            () => Task.FromResult(true), CancellationToken.None);
+            () => Task.FromResult(DeleteState.Exists), CancellationToken.None);
 
         Assert.Equal(
             "ERROR: Invoice with ID 42 was not deleted and still exists. API error: InvalidOperationException: HTTP ٤٠٤ from proxy",
@@ -176,7 +175,7 @@ public class DeleteVerificationTests
         var target = new DeleteTarget("Contact details with ID 7", Plural: true);
 
         var stillExists = await VerifiedDelete.RunAsync(target,
-            () => throw ApiError(HttpStatusCode.Conflict, "in use"), () => Task.FromResult(true), CancellationToken.None);
+            () => throw ApiError(HttpStatusCode.Conflict, "in use"), () => Task.FromResult(DeleteState.Exists), CancellationToken.None);
         var unclear = await VerifiedDelete.RunAsync(target,
             () => throw ApiError(HttpStatusCode.Conflict, "in use"),
             () => throw new InvalidOperationException("x"), CancellationToken.None);
@@ -209,12 +208,15 @@ public class DeleteVerificationTests
                 cts.Token));
     }
 
-    /// <summary>Programming errors are not reported as API errors but passed on.</summary>
+    /// <summary>US-0076 AK-16: any exception of the client is reported, none surfaces as the generic MCP error.</summary>
     [Fact]
-    public async Task Run_WhenProgrammingError_Rethrows()
+    public async Task Run_WhenClientThrowsUnexpectedException_ReportsIt()
     {
-        await Assert.ThrowsAsync<NullReferenceException>(() =>
-            VerifiedDelete.RunAsync(Invoice42, () => throw new NullReferenceException(), NoReRead(), CancellationToken.None));
+        var result = await VerifiedDelete.RunAsync(Invoice42,
+            () => throw new NullReferenceException("oops"), () => Task.FromResult(DeleteState.Exists), CancellationToken.None);
+
+        Assert.Equal(
+            "ERROR: Invoice with ID 42 was not deleted and still exists. API error: NullReferenceException: oops", result);
     }
 
     /// <summary>Missing arguments are rejected.</summary>
@@ -222,9 +224,9 @@ public class DeleteVerificationTests
     public async Task Run_WithNullArguments_Throws()
     {
         await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            VerifiedDelete.RunAsync(null!, () => Task.CompletedTask, () => Task.FromResult(false), CancellationToken.None));
+            VerifiedDelete.RunAsync(null!, () => Task.CompletedTask, () => Task.FromResult(DeleteState.NotFound), CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            VerifiedDelete.RunAsync(Invoice42, null!, () => Task.FromResult(false), CancellationToken.None));
+            VerifiedDelete.RunAsync(Invoice42, null!, () => Task.FromResult(DeleteState.NotFound), CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentNullException>(() =>
             VerifiedDelete.RunAsync(Invoice42, () => Task.CompletedTask, null!, CancellationToken.None));
     }

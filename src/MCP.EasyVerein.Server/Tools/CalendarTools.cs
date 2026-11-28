@@ -49,9 +49,9 @@ public sealed class CalendarTools(IEasyVereinApiClient client)
                 shortNot, idIn, allowedGroups, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(calendars);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("calendars"), ex);
         }
     }
 
@@ -72,9 +72,9 @@ public sealed class CalendarTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(calendar)
                 : $"Calendar with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Calendar", id), ex);
         }
     }
 
@@ -114,9 +114,9 @@ public sealed class CalendarTools(IEasyVereinApiClient client)
             var created = await client.CreateCalendarAsync(calendar, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("calendar"), ex);
         }
     }
 
@@ -154,9 +154,9 @@ public sealed class CalendarTools(IEasyVereinApiClient client)
             var updated = await client.UpdateCalendarAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Calendar", id), ex);
         }
     }
 
@@ -167,19 +167,13 @@ public sealed class CalendarTools(IEasyVereinApiClient client)
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A confirmation message, or an error message.</returns>
     [McpServerTool(Name = "delete_calendar"), Description("Delete a calendar. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteCalendar(
-        [Description("The ID of the calendar")] long id, CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteCalendarAsync(id, ct);
-            return $"Calendar with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+    public Task<string> DeleteCalendar(
+        [Description("The ID of the calendar")] long id, CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Calendar with ID {id}"),
+            () => client.DeleteCalendarAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetCalendarAsync(id, ct)),
+            ct);
 
     /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
     private static bool HasValue(string? value) =>

@@ -30,9 +30,9 @@ public sealed class DosbSportTools(IEasyVereinApiClient client)
             var sports = await client.ListDosbSportsAsync(idIn, title, sportNumber, federationNumber, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(sports);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("DOSB sports"), ex);
         }
     }
 
@@ -49,9 +49,9 @@ public sealed class DosbSportTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(sport)
                 : $"DOSB sport with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("DOSB sport", id), ex);
         }
     }
 }

@@ -29,9 +29,9 @@ public sealed class InvoiceItemTools(IEasyVereinApiClient client, EasyVereinConf
             var items = await client.ListInvoiceItemsAsync(idIn, relatedInvoice, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(items);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("invoice items"), ex);
         }
     }
 
@@ -48,9 +48,9 @@ public sealed class InvoiceItemTools(IEasyVereinApiClient client, EasyVereinConf
                 ? ToolJson.Serialize(item)
                 : $"Invoice item with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Invoice item", id), ex);
         }
     }
 
@@ -91,9 +91,9 @@ public sealed class InvoiceItemTools(IEasyVereinApiClient client, EasyVereinConf
             var created = await client.CreateInvoiceItemAsync(item, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("invoice item"), ex);
         }
     }
 
@@ -127,28 +127,22 @@ public sealed class InvoiceItemTools(IEasyVereinApiClient client, EasyVereinConf
             var updated = await client.UpdateInvoiceItemAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Invoice item", id), ex);
         }
     }
 
     /// <summary>Deletes an invoice item by its unique identifier.</summary>
     [McpServerTool(Name = "delete_invoice_item"), Description("Delete an invoice item. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteInvoiceItem(
+    public Task<string> DeleteInvoiceItem(
         [Description("The ID of the invoice item to delete")] long id,
-        CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteInvoiceItemAsync(id, ct);
-            return $"Invoice item with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+        CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Invoice item with ID {id}"),
+            () => client.DeleteInvoiceItemAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetInvoiceItemAsync(id, ct)),
+            ct);
 
     /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
     private static bool HasValue(string? value) =>

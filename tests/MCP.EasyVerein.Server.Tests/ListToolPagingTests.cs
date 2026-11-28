@@ -81,7 +81,7 @@ public class ListToolPagingTests
 
         var result = await tools.ListBankAccounts(null, null, null, null, null, null, null, null, limit: limit, page: page);
 
-        Assert.StartsWith("ERROR: ArgumentOutOfRangeException", result);
+        Assert.StartsWith("ERROR: Could not list bank accounts. API error: ArgumentOutOfRangeException: ", result);
         Assert.Contains(expected, result);
     }
 

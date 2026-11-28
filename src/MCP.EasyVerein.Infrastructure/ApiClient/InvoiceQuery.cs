@@ -29,6 +29,7 @@ namespace MCP.EasyVerein.Infrastructure.ApiClient
             "query=" +
             "{" +
                 InvoiceFields.Id + "," +
+                InvoiceFields.DeletedBy + "," +
                 InvoiceFields.InvoiceNumber + "," +
                 InvoiceFields.TotalPrice + "," +
                 InvoiceFields.Date + "," +

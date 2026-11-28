@@ -129,11 +129,12 @@ public class ForumToolsTests
         var mock = new Mock<IEasyVereinApiClient>();
         mock.Setup(c => c.DeleteForumAsync(9, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("403"));
+        mock.Setup(c => c.GetForumAsync(9, It.IsAny<CancellationToken>())).ReturnsAsync(new Forum { Id = 9 });
 
         var tools = new ForumTools(mock.Object);
 
         var result = await tools.DeleteForum(9, CancellationToken.None);
 
-        Assert.StartsWith("ERROR: HttpRequestException", result);
+        Assert.Equal("ERROR: Forum with ID 9 was not deleted and still exists. API error: HttpRequestException: 403", result);
     }
 }

@@ -42,9 +42,9 @@ public sealed class CustomTaxRateTools(IEasyVereinApiClient client)
                 orgIsnull, deleted, showAllowedToUse, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(rates);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("custom tax rates"), ex);
         }
     }
 
@@ -59,11 +59,11 @@ public sealed class CustomTaxRateTools(IEasyVereinApiClient client)
             var rate = await client.GetCustomTaxRateAsync(id, ct);
             return rate != null
                 ? ToolJson.Serialize(rate)
-                : $"Tax rate with ID {id} not found.";
+                : $"Custom tax rate with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Custom tax rate", id), ex);
         }
     }
 
@@ -83,9 +83,9 @@ public sealed class CustomTaxRateTools(IEasyVereinApiClient client)
             var created = await client.CreateCustomTaxRateAsync(rate, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("custom tax rate"), ex);
         }
     }
 
@@ -109,28 +109,22 @@ public sealed class CustomTaxRateTools(IEasyVereinApiClient client)
             var updated = await client.UpdateCustomTaxRateAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Custom tax rate", id), ex);
         }
     }
 
     /// <summary>Deletes an organization-specific tax rate by its unique identifier.</summary>
     [McpServerTool(Name = "delete_custom_tax_rate"), Description("Delete an organization-specific tax rate (moves it to the wastebasket). Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteCustomTaxRate(
+    public Task<string> DeleteCustomTaxRate(
         [Description("The ID of the tax rate to delete")] long id,
-        CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteCustomTaxRateAsync(id, ct);
-            return $"Tax rate with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+        CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Custom tax rate with ID {id}", Success: $"Tax rate with ID {id} has been deleted."),
+            () => client.DeleteCustomTaxRateAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetCustomTaxRateAsync(id, ct)),
+            ct);
 
     /// <summary>Checks whether a percentage lies within the range accepted by the API.</summary>
     private static bool IsValidRate(decimal rate) => rate is >= MinRate and <= MaxRate;

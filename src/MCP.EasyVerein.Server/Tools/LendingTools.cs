@@ -60,9 +60,9 @@ public sealed class LendingTools(IEasyVereinApiClient client)
                 futureReturnDate, deleted, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(lendings);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("lendings"), ex);
         }
     }
 
@@ -79,9 +79,9 @@ public sealed class LendingTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(lending)
                 : $"Lending with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Lending", id), ex);
         }
     }
 
@@ -129,9 +129,9 @@ public sealed class LendingTools(IEasyVereinApiClient client)
             var created = await client.CreateLendingAsync(lending, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("lending"), ex);
         }
     }
 
@@ -168,28 +168,22 @@ public sealed class LendingTools(IEasyVereinApiClient client)
             var updated = await client.UpdateLendingAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Lending", id), ex);
         }
     }
 
     /// <summary>Deletes a lending by its unique identifier (moves it to the wastebasket).</summary>
     [McpServerTool(Name = "delete_lending"), Description("Delete a lending (moves it to the easyVerein wastebasket). Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteLending(
+    public Task<string> DeleteLending(
         [Description("The ID of the lending to delete")] long id,
-        CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteLendingAsync(id, ct);
-            return $"Lending with ID {id} has been moved to the wastebasket.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+        CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Lending with ID {id}", Success: $"Lending with ID {id} has been moved to the wastebasket."),
+            () => client.DeleteLendingAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetLendingAsync(id, ct), x => x.DeletedBy),
+            ct);
 
     /// <summary>Validates the dates, times, quantity and state shared by create and update.</summary>
     /// <returns>An error message, or <c>null</c> if all supplied values are valid.</returns>

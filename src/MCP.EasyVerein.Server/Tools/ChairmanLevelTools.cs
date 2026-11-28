@@ -30,9 +30,9 @@ public sealed class ChairmanLevelTools(IEasyVereinApiClient client)
                 name, @short, idIn, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(levels);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("chairman levels"), ex);
         }
     }
 
@@ -49,9 +49,9 @@ public sealed class ChairmanLevelTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(level)
                 : $"Chairman level with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Chairman level", id), ex);
         }
     }
 
@@ -94,9 +94,9 @@ public sealed class ChairmanLevelTools(IEasyVereinApiClient client)
             var created = await client.CreateChairmanLevelAsync(level, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("chairman level"), ex);
         }
     }
 
@@ -141,28 +141,22 @@ public sealed class ChairmanLevelTools(IEasyVereinApiClient client)
             var updated = await client.UpdateChairmanLevelAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Chairman level", id), ex);
         }
     }
 
     /// <summary>Deletes a chairman level by its unique identifier.</summary>
     [McpServerTool(Name = "delete_chairman_level"), Description("Delete a chairman level. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteChairmanLevel(
+    public Task<string> DeleteChairmanLevel(
         [Description("The ID of the chairman level to delete")] long id,
-        CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteChairmanLevelAsync(id, ct);
-            return $"Chairman level with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+        CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Chairman level with ID {id}"),
+            () => client.DeleteChairmanLevelAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetChairmanLevelAsync(id, ct)),
+            ct);
 
     /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
     private static bool HasValue(string? value) =>

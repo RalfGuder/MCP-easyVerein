@@ -34,9 +34,9 @@ public sealed class MemberTools(IEasyVereinApiClient client)
             var members = await client.ListMembersAsync(id, membershipNumber, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(members);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("members"), ex);
         }
     }
 
@@ -57,9 +57,9 @@ public sealed class MemberTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(member)
                 : $"Member with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Member", id), ex);
         }
 
     }
@@ -92,9 +92,9 @@ public sealed class MemberTools(IEasyVereinApiClient client)
             var created = await client.CreateMemberAsync(emailOrUserName, contactDetails, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception e)
+        catch (Exception e) when (ToolError.IsReported(e, ct))
         {
-            return $"ERROR: {e.GetType().Name}: {e.Message}\nInner: {e.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("member"), e);
         }
 
     }
@@ -146,9 +146,9 @@ public sealed class MemberTools(IEasyVereinApiClient client)
             return ToolJson.Serialize(updated);
 
         }
-        catch (Exception e)
+        catch (Exception e) when (ToolError.IsReported(e, ct))
         {
-            return $"ERROR: {e.GetType().Name}: {e.Message}\nInner: {e.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Member", id), e);
         }
     }
 
@@ -159,20 +159,13 @@ public sealed class MemberTools(IEasyVereinApiClient client)
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A confirmation message.</returns>
     [McpServerTool(Name="delete_member"), Description("Delete a member. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteMember(
-        [Description("The ID of the member")] long id, CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteMemberAsync(id, ct);
-            return $"Member with ID {id} has been deleted.";
-
-        }
-        catch (Exception e)
-        {
-            return $"ERROR: {e.GetType().Name}: {e.Message}\nInner: {e.InnerException?.Message}";
-        }
-    }
+    public Task<string> DeleteMember(
+        [Description("The ID of the member")] long id, CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Member with ID {id}"),
+            () => client.DeleteMemberAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetMemberAsync(id, ct)),
+            ct);
 
     /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
     private static bool HasValue(string? value) =>

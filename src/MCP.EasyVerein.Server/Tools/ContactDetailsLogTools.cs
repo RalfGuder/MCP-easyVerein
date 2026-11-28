@@ -30,9 +30,9 @@ public sealed class ContactDetailsLogTools(IEasyVereinApiClient client)
             var logs = await client.ListContactDetailsLogsAsync(idIn, date, dateGte, dateLte, ordering, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(logs);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("contact-details logs"), ex);
         }
     }
 
@@ -49,9 +49,9 @@ public sealed class ContactDetailsLogTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(log)
                 : $"Contact-details log with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Contact-details log", id), ex);
         }
     }
 
@@ -79,9 +79,9 @@ public sealed class ContactDetailsLogTools(IEasyVereinApiClient client)
             var created = await client.CreateContactDetailsLogAsync(log, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("contact-details log"), ex);
         }
     }
 
@@ -112,28 +112,22 @@ public sealed class ContactDetailsLogTools(IEasyVereinApiClient client)
             var updated = await client.UpdateContactDetailsLogAsync(id, patch, ct);
             return ToolJson.Serialize(updated);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Contact-details log", id), ex);
         }
     }
 
     /// <summary>Deletes a contact-details log by its unique identifier.</summary>
     [McpServerTool(Name = "delete_contact_details_log"), Description("Delete a contact-details log. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteContactDetailsLog(
+    public Task<string> DeleteContactDetailsLog(
         [Description("The ID of the contact-details log to delete")] long id,
-        CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteContactDetailsLogAsync(id, ct);
-            return $"Contact-details log with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+        CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Contact-details log with ID {id}"),
+            () => client.DeleteContactDetailsLogAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetContactDetailsLogAsync(id, ct)),
+            ct);
 
     /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
     private static bool HasValue(string? value) =>

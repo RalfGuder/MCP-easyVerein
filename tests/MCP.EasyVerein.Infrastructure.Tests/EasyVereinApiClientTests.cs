@@ -370,6 +370,23 @@ public class EasyVereinApiClientTests
         Assert.DoesNotContain("id=", query);
     }
 
+    /// <summary>
+    /// Verifies that the single-invoice GET requests the deletion marker, so a re-read after a failed
+    /// delete can recognise an invoice in the wastebasket (US-0076, AK-7).
+    /// </summary>
+    [Fact]
+    public async Task GetInvoice_FieldQuery_RequestsDeletedByField()
+    {
+        var json = JsonSerializer.Serialize(new { id = 999, _deletedBy = "admin" });
+        var handler = new CapturingFakeHttpHandler(HttpStatusCode.OK, json);
+        var client = CreateClient(handler);
+
+        var invoice = await client.GetInvoiceAsync(999);
+
+        Assert.Contains("_deletedBy", Uri.UnescapeDataString(handler.LastRequestUri!.Query));
+        Assert.Equal("admin", invoice!.DeletedBy);
+    }
+
     // ------------------------------------------------------------------ //
     // Events
     // ------------------------------------------------------------------ //

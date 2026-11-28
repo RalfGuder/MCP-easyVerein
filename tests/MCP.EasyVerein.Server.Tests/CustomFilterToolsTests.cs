@@ -168,6 +168,6 @@ public class CustomFilterToolsTests
 
         var result = await tools.ListCustomFilters(null, null, null, null, null, null, ct: CancellationToken.None);
 
-        Assert.StartsWith("ERROR: UnauthorizedAccessException", result);
+        Assert.StartsWith("ERROR: Could not list custom filters. API error: UnauthorizedAccessException: Authentication failed", result);
     }
 }

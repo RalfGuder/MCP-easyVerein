@@ -51,9 +51,9 @@ public sealed class EventTools(IEasyVereinApiClient client)
                 calendar, canceled, isPublic, idIn, ordering, search, ToolJson.ToPageRequest(limit, page), ct);
             return ToolJson.SerializePage(events);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.List("events"), ex);
         }
     }
 
@@ -74,9 +74,9 @@ public sealed class EventTools(IEasyVereinApiClient client)
                 ? ToolJson.Serialize(ev)
                 : $"Event with ID {id} not found.";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Load("Event", id), ex);
         }
     }
 
@@ -101,9 +101,9 @@ public sealed class EventTools(IEasyVereinApiClient client)
             var created = await client.CreateEventAsync(ev, ct);
             return ToolJson.Serialize(created);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Create("event"), ex);
         }
     }
 
@@ -148,9 +148,9 @@ public sealed class EventTools(IEasyVereinApiClient client)
 
             return await client.UpdateEventAsync(id, patch, ct);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return ToolError.Format(ToolError.Update("Event", id), ex);
         }
     }
 
@@ -161,19 +161,13 @@ public sealed class EventTools(IEasyVereinApiClient client)
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A confirmation message, or an error message.</returns>
     [McpServerTool(Name = "delete_event"), Description("Delete an event. Only authorized users are able to perform this action!")]
-    public async Task<string> DeleteEvent(
-        [Description("The ID of the event")] long id, CancellationToken ct)
-    {
-        try
-        {
-            await client.DeleteEventAsync(id, ct);
-            return $"Event with ID {id} has been deleted.";
-        }
-        catch (Exception ex)
-        {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
-        }
-    }
+    public Task<string> DeleteEvent(
+        [Description("The ID of the event")] long id, CancellationToken ct) =>
+        VerifiedDelete.RunAsync(
+            new DeleteTarget($"Event with ID {id}"),
+            () => client.DeleteEventAsync(id, ct),
+            async () => VerifiedDelete.StateOf(await client.GetEventAsync(id, ct)),
+            ct);
 
     /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
     private static bool HasValue(string? value) =>
