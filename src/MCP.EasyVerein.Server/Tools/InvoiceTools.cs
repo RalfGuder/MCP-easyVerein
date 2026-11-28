@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using MCP.EasyVerein.Application.Configuration;
 using MCP.EasyVerein.Domain.Entities;
@@ -32,7 +33,7 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
         }
         catch (Exception ex)
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return $"{ErrorPrefix}{ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
         }
     }
 
@@ -57,9 +58,9 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
     /// <param name="invoiceNumber">The invoice number.</param>
     /// <param name="totalPrice">The total price of the invoice.</param>
     /// <param name="description">Payment description / statement text.</param>
-    /// <param name="kind">Invoice kind. Allowed: 'Balance', 'Donation', 'Membership', 'Revenue', 'Expense', 'Cancel', 'Credit', 'Selfissuedreceipt'.</param>
+    /// <param name="kind">Invoice kind. Allowed (any casing): see <see cref="InvoiceCodes.Kinds"/>.</param>
     /// <param name="refNumber">Invoice-specific reference number.</param>
-    /// <param name="paymentInformation">Payment information. Allowed: 'Nothing', 'Account', 'Debit', 'Cash'.</param>
+    /// <param name="paymentInformation">Payment information. Allowed (any casing): see <see cref="InvoiceCodes.PaymentInformation"/>.</param>
     /// <param name="actualCallStateName">Name of the current dunning/call state.</param>
     /// <param name="callStateDelayDays">Delay in days for the current dunning state.</param>
     /// <param name="accnumber">DATEV account number.</param>
@@ -73,14 +74,14 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
     /// <param name="isDraft">If <c>true</c>, create the invoice as a draft.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A JSON string of the created invoice.</returns>
-    [McpServerTool(Name = "create_invoice"), Description("Creates a new invoice and returns the new entry, or responds an error if something fails. Supported kinds: Balance, Donation, Membership, Revenue, Expense, Cancel, Credit, Selfissuedreceipt. Supported paymentInformation: Nothing, Account, Debit, Cash. Supported modes: invoice, offer, offer_template. Supports optional receiver, relatedAddressId, relatedBookingIds, isReceipt, isDraft.")]
+    [McpServerTool(Name = "create_invoice"), Description("Creates a new invoice and returns the new entry, or responds an error if something fails. Supported kinds: " + KindValues + ". Supported paymentInformation: " + PaymentInformationValues + ". Casing is ignored; unknown values are rejected before calling the API. Supported modes: invoice, offer, offer_template. Supports optional receiver, relatedAddressId, relatedBookingIds, isReceipt, isDraft.")]
     public async Task<string> CreateInvoice(
         string? invoiceNumber,
         decimal totalPrice,
         string? description,
-        string? kind,
+        [Description("Invoice kind: " + KindValues + " (casing ignored)")] string? kind,
         string? refNumber,
-        string? paymentInformation,
+        [Description("Payment information: " + PaymentInformationValues + " (casing ignored)")] string? paymentInformation,
         string? actualCallStateName,
         int? callStateDelayDays,
         int? accnumber,
@@ -96,14 +97,18 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
     {
         try
         {
+            var codes = NormalizeCodes(kind, paymentInformation);
+            if (codes.Error is not null)
+                return codes.Error;
+
             var invoice = new Invoice
             {
                 InvoiceNumber = invoiceNumber,
                 TotalPrice = totalPrice,
                 Description = description,
-                Kind = kind,
+                Kind = codes.Kind,
                 RefNumber = refNumber,
-                PaymentInformation = paymentInformation,
+                PaymentInformation = codes.PaymentInformation,
                 ActualCallStateName = actualCallStateName,
                 CallStateDelayDays = callStateDelayDays,
                 AccountNumber = accnumber,
@@ -125,7 +130,7 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
         }
         catch (Exception ex)
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return $"{ErrorPrefix}{ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
         }
 
     }
@@ -139,8 +144,8 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
     /// <param name="receiver">New receiver text.</param>
     /// <param name="relatedAddressId">New related-address ID; the tool builds the full resource URL.</param>
     /// <param name="relatedBookingIds">New related bookings (numeric IDs); the tool builds the full resource URLs.</param>
-    /// <param name="kind">New invoice kind.</param>
-    /// <param name="paymentInformation">New payment information.</param>
+    /// <param name="kind">New invoice kind. Allowed (any casing): see <see cref="InvoiceCodes.Kinds"/>.</param>
+    /// <param name="paymentInformation">New payment information. Allowed (any casing): see <see cref="InvoiceCodes.PaymentInformation"/>.</param>
     /// <param name="isReceipt">New isReceipt flag.</param>
     /// <param name="isDraft">New isDraft flag (set to <c>false</c> to finalize a draft).</param>
     /// <param name="ct">Cancellation token.</param>
@@ -153,14 +158,18 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
         [Description("New receiver text")] string? receiver,
         [Description("New related-address ID (numeric, optional)")] long? relatedAddressId,
         [Description("New related bookings (numeric IDs, optional)")] long[]? relatedBookingIds,
-        [Description("New invoice kind")] string? kind,
-        [Description("New payment information")] string? paymentInformation,
+        [Description("New invoice kind: " + KindValues + " (casing ignored)")] string? kind,
+        [Description("New payment information: " + PaymentInformationValues + " (casing ignored)")] string? paymentInformation,
         [Description("New isReceipt flag")] bool? isReceipt,
         [Description("New isDraft flag (set to false to finalize a draft)")] bool? isDraft,
         CancellationToken ct)
     {
         try
         {
+            var codes = NormalizeCodes(kind, paymentInformation);
+            if (codes.Error is not null)
+                return codes.Error;
+
             var patch = new Dictionary<string, object>();
             if (HasValue(description)) patch[InvoiceFields.Description] = description!;
             if (totalPrice.HasValue) patch[InvoiceFields.TotalPrice] = totalPrice.Value;
@@ -171,8 +180,8 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
                 patch[InvoiceFields.RelatedBookings] = relatedBookingIds
                     .Select(b => $"{config.GetVersionedBaseUrl()}/booking/{b}")
                     .ToList();
-            if (HasValue(kind)) patch[InvoiceFields.Kind] = kind!;
-            if (HasValue(paymentInformation)) patch[InvoiceFields.PaymentInformation] = paymentInformation!;
+            if (codes.Kind is not null) patch[InvoiceFields.Kind] = codes.Kind;
+            if (codes.PaymentInformation is not null) patch[InvoiceFields.PaymentInformation] = codes.PaymentInformation;
             if (isReceipt.HasValue) patch[InvoiceFields.IsReceipt] = isReceipt.Value;
             if (isDraft.HasValue) patch[InvoiceFields.IsDraft] = isDraft.Value;
 
@@ -185,7 +194,7 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
         }
         catch (Exception ex)
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return $"{ErrorPrefix}{ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
         }
     }
 
@@ -261,25 +270,25 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
             if (HasValue(date))
             {
                 if (!DateOnly.TryParseExact(date, ReceiptDateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
-                    return $"ERROR: Invalid date '{date}'. Expected format {ReceiptDateFormat} (e.g. 2026-07-09).";
+                    return $"{ErrorPrefix}Invalid date '{date}'. Expected format {ReceiptDateFormat} (e.g. 2026-07-09).";
                 requestedDate = parsed;
             }
 
             // 1. Load the booking to determine amount, kind (expense/revenue), receiver, description.
             var booking = await client.GetBookingAsync(bookingId, ct);
             if (booking is null)
-                return $"ERROR: Booking with ID {bookingId} not found.";
+                return $"{ErrorPrefix}Booking with ID {bookingId} not found.";
 
             var receiptDate = requestedDate ?? ToBerlinCalendarDay(booking.Date);
             if (receiptDate is null)
-                return $"ERROR: Booking {bookingId} has no date. Pass 'date' ({ReceiptDateFormat}) to set the receipt date.";
+                return $"{ErrorPrefix}Booking {bookingId} has no date. Pass 'date' ({ReceiptDateFormat}) to set the receipt date.";
 
             var amount = booking.Amount ?? 0m;
             var absAmount = Math.Abs(amount);
             var kind = amount < 0m ? "expense" : "revenue";
             var resolvedReceiver = HasValue(receiver) ? receiver : booking.Receiver;
             if (!HasValue(resolvedReceiver))
-                return "ERROR: Receiver could not be resolved (neither parameter nor booking.Receiver set).";
+                return ErrorPrefix + "Receiver could not be resolved (neither parameter nor booking.Receiver set).";
 
             var resolvedDescription = HasValue(description) ? description : booking.Description;
             var resolvedTitle = HasValue(title) ? title : $"Rechnung zur Buchung {bookingId} vom {(booking.Date?.ToString("dd.MM.yyyy") ?? "?")}";
@@ -330,7 +339,7 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
         }
         catch (Exception ex)
         {
-            return $"ERROR: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
+            return $"{ErrorPrefix}{ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.Message}";
         }
     }
 
@@ -387,6 +396,68 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
             return TimeZoneInfo.FindSystemTimeZoneById("W. Europe Standard Time");
         }
     }
+
+    /// <summary>The prefix of every error response of the invoice tools.</summary>
+    private const string ErrorPrefix = "ERROR: ";
+
+    /// <summary>The allowed <c>kind</c> values for tool descriptions; must match <see cref="InvoiceCodes.Kinds"/>.</summary>
+    private const string KindValues = "balance, donation, membership, revenue, expense, cancel, credit, selfIssuedReceipt";
+
+    /// <summary>The allowed <c>paymentInformation</c> values for tool descriptions; must match <see cref="InvoiceCodes.PaymentInformation"/>.</summary>
+    private const string PaymentInformationValues = "nothing, account, debit, cash";
+
+    /// <summary>The result of mapping <c>kind</c> and <c>paymentInformation</c> to their API codes.</summary>
+    /// <param name="Kind">The kind API code, or <c>null</c> if the value was empty.</param>
+    /// <param name="PaymentInformation">The payment information API code, or <c>null</c> if the value was empty.</param>
+    /// <param name="Error">An <c>ERROR:</c> message naming every invalid parameter, or <c>null</c> if both values are valid or empty.</param>
+    private sealed record InvoiceCodeResult(string? Kind, string? PaymentInformation, string? Error);
+
+    /// <summary>
+    /// Maps <paramref name="kind"/> and <paramref name="paymentInformation"/> to their API codes (any casing,
+    /// surrounding whitespace ignored). Empty values (see <see cref="IsBlank"/>) become <c>null</c>.
+    /// </summary>
+    /// <param name="kind">The invoice kind as given by the caller.</param>
+    /// <param name="paymentInformation">The payment information as given by the caller.</param>
+    /// <returns>The API codes, or an error naming every invalid parameter with its allowed values.</returns>
+    private static InvoiceCodeResult NormalizeCodes(string? kind, string? paymentInformation)
+    {
+        var (kindCode, kindError) = NormalizeCode(kind, InvoiceFields.Kind, InvoiceCodes.NormalizeKind, InvoiceCodes.Kinds);
+        var (paymentCode, paymentError) = NormalizeCode(
+            paymentInformation, InvoiceFields.PaymentInformation,
+            InvoiceCodes.NormalizePaymentInformation, InvoiceCodes.PaymentInformation);
+
+        var errors = new[] { kindError, paymentError }.OfType<string>().ToList();
+        return errors.Count == 0
+            ? new InvoiceCodeResult(kindCode, paymentCode, null)
+            : new InvoiceCodeResult(null, null, ErrorPrefix + string.Join("\n", errors));
+    }
+
+    /// <summary>Maps a single value to its API code.</summary>
+    /// <param name="value">The caller value.</param>
+    /// <param name="parameter">The parameter name used in the error message.</param>
+    /// <param name="normalize">The function that maps a non-empty value to its API code, or <c>null</c> if unknown.</param>
+    /// <param name="allowed">The allowed API codes, listed in the error message.</param>
+    /// <returns>
+    /// (<c>null</c>, <c>null</c>) if the value is empty; (code, <c>null</c>) if it is valid;
+    /// (<c>null</c>, error line) if it is invalid.
+    /// </returns>
+    private static (string? Code, string? Error) NormalizeCode(
+        string? value, string parameter, Func<string, string?> normalize, IReadOnlyList<string> allowed)
+    {
+        Debug.Assert(allowed.Count > 0, "allowed must contain at least one code");
+        if (IsBlank(value))
+            return (null, null);
+
+        var code = normalize(value!);
+        return code is not null
+            ? (code, null)
+            : (null, $"Invalid value '{value}' for parameter '{parameter}'. Allowed values: {string.Join(", ", allowed)}.");
+    }
+
+    /// <summary>Checks whether a string parameter is null, empty, whitespace only, or the literal "null".</summary>
+    /// <param name="value">The string value to test.</param>
+    /// <returns><c>true</c> if the value counts as missing; otherwise <c>false</c>.</returns>
+    private static bool IsBlank(string? value) => !HasValue(value) || string.IsNullOrWhiteSpace(value);
 
     /// <summary>Checks whether a string parameter has a real value (not null, empty, or the literal "null").</summary>
     /// <param name="value">The string value to test.</param>

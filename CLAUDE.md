@@ -93,7 +93,7 @@ Unterstützt: v1.4, v1.5, v1.6, v1.7, v2.0 (Default: v2.0)
 |---------------------|------------|----------------------------------------------------------|
 | Member              | US-0001    | list, get, create, update (PATCH), delete                |
 | ContactDetails      | US-0001    | list, get, create, update (PATCH), delete                |
-| Invoice             | US-0001, US-0061 | list, get, create, update (PATCH), delete, create_receipt |
+| Invoice             | US-0001, US-0061, US-0072 | list, get, create, update (PATCH), delete, create_receipt |
 | Event               | US-0001    | list, get, create, update (PATCH), delete                |
 | Booking             | US-0009    | list, get, create, update (PATCH), delete                |
 | Calendar            | US-0014    | list, get, create, update (PATCH), delete                |
@@ -138,11 +138,11 @@ Unterstützt: v1.4, v1.5, v1.6, v1.7, v2.0 (Default: v2.0)
 
 ### Teststruktur
 
-- **Domain.Tests** — Entity- und Value-Object-Tests (163)
+- **Domain.Tests** — Entity- und Value-Object-Tests (181)
 - **Application.Tests** — Konfigurationsauflösung (13)
-- **Infrastructure.Tests** — HTTP-Client mit gemocktem HttpMessageHandler (236)
-- **Server.Tests** — Tool- und Prompt-Tests (198)
-- **Gesamt: 610 Tests**
+- **Infrastructure.Tests** — HTTP-Client mit gemocktem HttpMessageHandler (252)
+- **Server.Tests** — Tool- und Prompt-Tests (229)
+- **Gesamt: 675 Tests**
 
 ### Laufender MCP-Server blockiert den Build
 
