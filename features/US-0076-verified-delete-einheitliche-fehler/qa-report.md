@@ -48,3 +48,11 @@
 - **Befund S-29 / EC-7 behoben:** `get_token` entfernt im Fehlerfall neben dem Passwort auch token-artige Werte aus API-Meldung und innerer Meldung: JSON-Felder (`token`, `key`, `api_key`, `access`, `refresh`, `secret`, `password`, `session`, … – Groß-/Kleinschreibung egal), Formularfelder (`token=…`) und `Authorization`/`Bearer`-Werte. Auch ein durch die Kürzung abgeschnittener Wert wird entfernt.
 - Neue Tests: 8 Varianten von Fehler-Bodys (u. a. genau `{"password":"Geheim-123!","token":"abc123secret"}`), nicht-geheime Felder bleiben lesbar, Token an der Kürzungsgrenze.
 - Gesamt: 1246 Tests grün.
+
+## Nachtrag Runde 3 (Review zu PR #188)
+
+- **AK-7 bei Belegen:** `InvoiceQuery.FieldQuery` fragt jetzt `_deletedBy` ab; `delete_invoice` erkennt den Papierkorb nach dem Nachlesen. Test: `GetInvoice_FieldQuery_RequestsDeletedByField` (Infrastructure).
+- **EC-7, erst schwärzen, dann kürzen:** `get_token` übergibt seine Schwärzung an `ToolError.Format`; Meldung und `Cause:` werden vor der Kürzung bereinigt. Test mit einem Passwort, das über die 500-Zeichen-Grenze reicht (Meldung und innere Meldung). Der Zwei-Faktor-Code wird ebenfalls geschwärzt.
+- **Login bei 401/403:** `get_token` meldet `Authentication failed (HTTP <code>). Please check username and password.`
+- Zusätzlich: `Truncate` trennt kein Surrogatpaar mehr und wirft bei `null` `ArgumentNullException`; Warnung in `CheckSettlementAsync` nutzt `ToolError.Describe`; `VerifiedDelete.StateOf` ohne verschachtelten Bedingungsausdruck.
+- Gesamt: 1254 Tests grün.

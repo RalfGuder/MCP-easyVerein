@@ -20,10 +20,14 @@ internal static class VerifiedDelete
     /// <param name="entity">The re-read resource, or <c>null</c> if not found.</param>
     /// <param name="deletedBy">Optional accessor of the deletion marker (e.g. <c>_deletedBy</c>).</param>
     /// <returns>The state of the resource.</returns>
-    public static DeleteState StateOf<T>(T? entity, Func<T, string?>? deletedBy = null) where T : class =>
-        entity is null ? DeleteState.NotFound
-        : deletedBy is not null && !string.IsNullOrEmpty(deletedBy(entity)) ? DeleteState.InWastebasket
-        : DeleteState.Exists;
+    public static DeleteState StateOf<T>(T? entity, Func<T, string?>? deletedBy = null) where T : class
+    {
+        if (entity is null)
+            return DeleteState.NotFound;
+        if (deletedBy is not null && !string.IsNullOrEmpty(deletedBy(entity)))
+            return DeleteState.InWastebasket;
+        return DeleteState.Exists;
+    }
 
     /// <summary>
     /// Runs the delete and returns a response that reflects the actual state of the resource.

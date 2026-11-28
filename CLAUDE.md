@@ -147,9 +147,9 @@ Unterstützt: v1.4, v1.5, v1.6, v1.7, v2.0 (Default: v2.0)
 
 - **Domain.Tests** — Entity- und Value-Object-Tests (181)
 - **Application.Tests** — Konfigurationsauflösung (13)
-- **Infrastructure.Tests** — HTTP-Client mit gemocktem HttpMessageHandler (257)
-- **Server.Tests** — Tool- und Prompt-Tests (795)
-- **Gesamt: 1246 Tests**
+- **Infrastructure.Tests** — HTTP-Client mit gemocktem HttpMessageHandler (258)
+- **Server.Tests** — Tool- und Prompt-Tests (802)
+- **Gesamt: 1254 Tests**
 
 ### Laufender MCP-Server blockiert den Build
 

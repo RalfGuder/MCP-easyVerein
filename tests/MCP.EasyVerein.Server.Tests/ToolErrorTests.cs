@@ -139,6 +139,39 @@ public class ToolErrorTests
         Assert.Null(ToolError.GetStatusCode(new InvalidOperationException("no code")));
     }
 
+    /// <summary>Verifies that truncation never splits a surrogate pair at the limit.</summary>
+    [Fact]
+    public void Truncate_WithSurrogatePairAtLimit_DoesNotSplitIt()
+    {
+        var message = new string('a', ToolError.MaxMessageLength - 1) + "😀" + "rest";
+
+        var result = ToolError.Truncate(message);
+
+        Assert.Equal(new string('a', ToolError.MaxMessageLength - 1) + ToolError.TruncatedMarker, result);
+    }
+
+    /// <summary>Verifies that <see cref="ToolError.Truncate"/> rejects <c>null</c>.</summary>
+    [Fact]
+    public void Truncate_WithNull_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => ToolError.Truncate(null!));
+    }
+
+    /// <summary>Verifies that the sanitizer runs before truncation, for message and inner message.</summary>
+    [Fact]
+    public void Format_WithSanitizer_SanitizesBeforeTruncation()
+    {
+        var secret = new string('s', 40);
+        var ex = new HttpRequestException(new string('x', 490) + secret,
+            new InvalidOperationException(new string('y', 495) + secret));
+
+        var result = ToolError.Format("Could not do it.", ex, m => m.Replace(secret, "***"));
+
+        Assert.DoesNotContain("sss", result);
+        Assert.Contains("xxx***", result);
+        Assert.Contains(" Cause: yyy", result);
+    }
+
     /// <summary>An exception whose message can be set to an empty string.</summary>
     /// <param name="message">The message.</param>
     private sealed class CustomMessageException(string message) : Exception(message);

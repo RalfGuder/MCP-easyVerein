@@ -172,6 +172,22 @@ public class GetTokenToolsTests
         Assert.Contains(" Cause: inner ", result);
     }
 
+    /// <summary>Verifies that an echoed two-factor code is redacted from the error response.</summary>
+    [Fact]
+    public async Task GetToken_OnException_RedactsTwoFactorCode()
+    {
+        var mock = new Mock<IEasyVereinApiClient>();
+        mock.Setup(c => c.GetTokenAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("HTTP 400 (Bad Request): invalid code 918273"));
+
+        var tools = new GetTokenTools(mock.Object);
+
+        var result = await tools.GetToken("abnahme", "pw-xyz", "918273", CancellationToken.None);
+
+        Assert.DoesNotContain("918273", result);
+        Assert.Contains("invalid code ***", result);
+    }
+
     /// <summary>
     /// Verifies that a rejected login (401/403) points to username and password, not to an API token.
     /// </summary>

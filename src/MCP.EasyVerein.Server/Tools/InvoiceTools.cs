@@ -223,7 +223,7 @@ public sealed class InvoiceTools(IEasyVereinApiClient client, EasyVereinConfigur
         }
         catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return $"\nWARNING: Bookings linked, but the settlement could not be checked (re-reading the invoice failed: {SingleLine(ex.Message)}). " +
+            return $"\nWARNING: Bookings linked, but the settlement could not be checked (re-reading the invoice failed: {SingleLine(ToolError.Describe(ex))}). " +
                    "Check amounts and assignment in the easyVerein web interface.";
         }
 

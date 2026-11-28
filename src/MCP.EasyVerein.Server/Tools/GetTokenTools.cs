@@ -77,9 +77,21 @@ public sealed partial class GetTokenTools(IEasyVereinApiClient client)
         }
         catch (Exception ex) when (ToolError.IsReported(ex, ct))
         {
-            return Redact(ToolError.Format("Could not log in to easyVerein.", ex), password);
+            // Redact first, then truncate (EC-7): a secret at the truncation limit must not survive partly.
+            var secrets = new[] { password, HasValue(twoFactorCode) ? twoFactorCode : null };
+            return ToolError.Format(
+                "Could not log in to easyVerein.", ex, m => Redact(m, secrets), LoginFailed);
         }
     }
+
+    /// <summary>
+    /// Builds the message for a rejected login (401/403): with <c>get_token</c> the username or the password
+    /// is wrong, there is no API token yet.
+    /// </summary>
+    /// <param name="status">The HTTP status code, if known.</param>
+    /// <returns>The message, e.g. <c>Authentication failed (HTTP 401). Please check username and password.</c></returns>
+    private static string LoginFailed(int? status) =>
+        $"Authentication failed{(status is null ? string.Empty : $" (HTTP {status})")}. Please check username and password.";
 
     /// <summary>Masks a token, keeping only a few leading and trailing characters of long tokens.</summary>
     private static string Mask(string token) =>
@@ -88,12 +100,13 @@ public sealed partial class GetTokenTools(IEasyVereinApiClient client)
             : new string('*', token.Length);
 
     /// <summary>
-    /// Removes the password and every token-like value from an error response, also from the inner
-    /// message (EC-7): the API may echo secrets in its error body, e.g. <c>{"token":"…"}</c>.
+    /// Removes the password and every token-like value from one part of an error response (message or
+    /// inner message) before it is truncated (EC-7): the API may echo secrets in its error body,
+    /// e.g. <c>{"token":"…"}</c>.
     /// </summary>
-    /// <param name="message">The error response.</param>
+    /// <param name="message">The message part.</param>
     /// <param name="secrets">The values to remove; <c>null</c> or empty values are ignored.</param>
-    /// <returns>The error response with each secret replaced by <c>***</c>.</returns>
+    /// <returns>The message part with each secret replaced by <c>***</c>.</returns>
     private static string Redact(string message, params string?[] secrets)
     {
         foreach (var secret in secrets.Where(s => !string.IsNullOrEmpty(s)).OrderByDescending(s => s!.Length))
@@ -106,7 +119,7 @@ public sealed partial class GetTokenTools(IEasyVereinApiClient client)
         }
         catch (RegexMatchTimeoutException)
         {
-            return "ERROR: Could not log in to easyVerein. API error: (details hidden because they may contain secrets)";
+            return "(details hidden because they may contain secrets)";
         }
     }
 
