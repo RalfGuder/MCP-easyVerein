@@ -4,6 +4,8 @@
 
 > **Hinweis (2026-11-15):** Kontonummern und -namen mit dem SKR42-Kontenplan in easyVerein abgeglichen. Frühere „(Vorschlag)“-Nummern waren im SKR42 bereits anders belegt und sind korrigiert. Bankgebühren gehören auf **68550 Nebenkosten des Geldverkehrs**.
 
+> **Hinweis (2026-11-28):** Die Abschnitte zeigen die typische Sphäre eines Kontos; maßgeblich ist die Sphäre auf der Belegposition. Laufende Kosten der Dorfscheune (KS 4105) laufen im wGB (**Sphäre 4**): Gas/Strom/Wasser auf **63250**, Abfallgebühren (Landkreis Havelland) auf **64200**.
+
 ### Ideeller Bereich
 
 | Konto | Bezeichnung |
@@ -63,7 +65,7 @@
 | 59090 | Fremdleistungen ohne Vorsteuer |
 | 64000 | Versicherungen |
 | 64050 | Versicherungen für Gebäude |
-| 64200 | Beiträge |
+| 64200 | Beiträge (Abfallgebühren Dorfscheune: Sphäre 4 / KS 4105) |
 | 64300 | Sonstige Abgaben |
 | 66000 | Werbekosten |
 | 66300 | Repräsentationskosten |
